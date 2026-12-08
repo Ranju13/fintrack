@@ -1,0 +1,2536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinTrack — Daily & Monthly Expense & Investment Advisor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-btn[aria-selected="true"] {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    .tab-btn[aria-selected="false"] {
+      color: #475569;
+    }
+    .tab-btn[aria-selected="false"]:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-sm ring-1 ring-emerald-600/20">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">FinTrack</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">INR ₹</span>
+          </div>
+          <p class="text-xs text-slate-500 hidden sm:block">Smart Expense &amp; Investment Tracker</p>
+        </div>
+      </div>
+
+      <!-- Date & Utility Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex items-center gap-1.5 bg-slate-100/90 border border-slate-200/80 rounded-xl px-2.5 py-1">
+          <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-500 hidden sm:block"></i>
+          <input id="monthFilter" type="date" aria-label="Select date"
+            class="text-xs sm:text-sm bg-transparent font-medium text-slate-700 focus:outline-none" />
+        </div>
+        <button id="syncBtn" type="button" title="Firebase Cloud Sync"
+          class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="syncBtnLabel" class="hidden sm:inline">Cloud Sync</span>
+        </button>
+        <button id="exportCsvBtn" type="button" title="Export CSV"
+          class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition">
+          <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+          <span class="hidden md:inline">Export</span>
+        </button>
+        <button id="resetModalBtn" type="button" title="Reset or Clear Data"
+          class="inline-flex items-center gap-1 text-xs sm:text-sm font-medium p-2 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-500 shadow-2xs transition">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Segmented Pill Navigation Tabs -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pb-3">
+      <nav class="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/70" role="tablist" aria-label="Sections">
+        <button type="button" class="tab-btn cursor-pointer select-none inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" role="tab" aria-selected="true" data-tab="overview">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+          <span>Overview &amp; Advisor</span>
+        </button>
+        <button type="button" class="tab-btn cursor-pointer select-none inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" role="tab" aria-selected="false" data-tab="daily">
+          <i data-lucide="receipt" class="w-3.5 h-3.5"></i>
+          <span>Daily Expenses</span>
+        </button>
+        <button type="button" class="tab-btn cursor-pointer select-none inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" role="tab" aria-selected="false" data-tab="monthly">
+          <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+          <span>Monthly Bills</span>
+        </button>
+        <button type="button" class="tab-btn cursor-pointer select-none inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" role="tab" aria-selected="false" data-tab="investments">
+          <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+          <span>Investments</span>
+        </button>
+        <button type="button" class="tab-btn cursor-pointer select-none inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition" role="tab" aria-selected="false" data-tab="reminders">
+          <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+          <span>Reminders</span>
+          <span id="reminderNavBadge" class="hidden px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white leading-none">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Due Bills & Reminders Alert Banner -->
+    <div id="dueBanner" class="hidden rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <div class="flex items-center gap-2.5 text-xs sm:text-sm text-amber-950">
+        <i data-lucide="bell-ring" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        <span id="dueBannerText" class="font-medium"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="dueBannerViewBtn" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition">
+          View Reminders
+        </button>
+        <button id="dueBannerDismissBtn" type="button" class="text-xs font-medium text-amber-800 hover:text-amber-950 px-2 py-1">
+          Dismiss
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 1: OVERVIEW & INVESTMENT ADVISOR -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+
+      <!-- Top Summary KPI Strip -->
+      <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+            <span>Monthly Income</span>
+            <i data-lucide="arrow-down-left" class="w-4 h-4 text-emerald-600"></i>
+          </div>
+          <div class="flex items-baseline gap-1">
+            <span id="kpiCurrencyPrefix" class="text-sm font-semibold text-slate-400">₹</span>
+            <input id="incomeInput" type="number" min="0" step="500" aria-label="Monthly Income"
+              class="w-full text-lg font-bold text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:border-emerald-500 focus:outline-none pb-0.5" />
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Click to edit</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+            <span>Monthly Bills</span>
+            <i data-lucide="calendar-clock" class="w-4 h-4 text-slate-500"></i>
+          </div>
+          <div id="kpiMonthlyBills" class="text-lg font-bold text-slate-900">₹0</div>
+          <p id="kpiMonthlyCount" class="text-[11px] text-slate-500 font-medium mt-1">0 of 0 active</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-amber-200/70 bg-amber-50/30 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-amber-800 mb-1">
+            <span>Today's Spend</span>
+            <i data-lucide="calendar" class="w-4 h-4 text-amber-600"></i>
+          </div>
+          <div id="kpiSelectedDateSpend" class="text-lg font-bold text-amber-950">₹0</div>
+          <p id="kpiSelectedDateLabel" class="text-[11px] text-amber-700 mt-1">0 entries on date</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+            <span>Current Month Spend</span>
+            <i data-lucide="shopping-bag" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <div id="kpiDailySpend" class="text-lg font-bold text-slate-900">₹0</div>
+          <p id="kpiDailyCount" class="text-[11px] text-slate-400 mt-1">Bills + daily</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-emerald-200/70 bg-emerald-50/20 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-emerald-800 mb-1">
+            <span>Expected Monthly Invest</span>
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-600"></i>
+          </div>
+          <div id="kpiInvested" class="text-lg font-bold text-emerald-700">₹0</div>
+          <p id="kpiInvestPct" class="text-[11px] text-emerald-600 font-medium mt-1">0% of income</p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+            <span>Remaining Surplus</span>
+            <i data-lucide="piggy-bank" class="w-4 h-4 text-indigo-600"></i>
+          </div>
+          <div id="kpiSurplus" class="text-lg font-bold text-slate-900">₹0</div>
+          <p id="kpiSurplusNote" class="text-[11px] text-slate-400 mt-1">After spend &amp; invest</p>
+        </div>
+      </section>
+
+      <!-- Quick Add Daily Expense Bar -->
+      <form id="quickDailyForm" class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i>
+            Quick Add Daily Expense
+          </h2>
+          <span class="text-xs text-slate-400">Logs straight to your Daily Expense tracker</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div class="sm:col-span-4">
+            <label for="quickDailyWhat" class="block text-xs font-medium text-slate-600 mb-1">What</label>
+            <input id="quickDailyWhat" type="text" placeholder="e.g., Coffee, Groceries, Auto" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <label for="quickDailyAmount" class="block text-xs font-medium text-slate-600 mb-1">How much</label>
+            <input id="quickDailyAmount" type="number" min="1" step="any" placeholder="0" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <label for="quickDailyDate" class="block text-xs font-medium text-slate-600 mb-1">Select Date</label>
+            <input id="quickDailyDate" type="date" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <button type="submit"
+              class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2 px-4 rounded-xl transition shadow-sm">
+              Add
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Investment Health Verdict Card -->
+      <div id="advisorCard" class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4 pb-5 border-b border-slate-100">
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Investment Assessment</span>
+              <span id="verdictBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Strong Track
+              </span>
+            </div>
+            <h2 id="verdictHeadline" class="text-lg sm:text-xl font-bold text-slate-900">
+              Your monthly investments are building solid long-term wealth.
+            </h2>
+            <p id="verdictSubtext" class="text-sm text-slate-600 max-w-2xl">
+              Based on your current income, expenses, and investment rate.
+            </p>
+          </div>
+
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 min-w-[220px]">
+            <label for="emergencyFundInput" class="block text-xs font-medium text-slate-600 mb-1">
+              Current Emergency Savings
+            </label>
+            <div class="flex items-center gap-1">
+              <span id="efCurrencyPrefix" class="text-sm font-semibold text-slate-400">₹</span>
+              <input id="emergencyFundInput" type="number" min="0" step="5000"
+                class="w-full text-base font-bold text-slate-900 bg-transparent border-b border-slate-300 focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <p id="efCoverageText" class="text-[11px] text-slate-500 mt-1">Covers 0.0 months of expenses</p>
+          </div>
+        </div>
+
+        <!-- 50/30/20 Breakdown Bar + Personalized Suggestions -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5">
+          <div class="lg:col-span-5 space-y-4">
+            <div>
+              <div class="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
+                <span>Monthly Allocation vs. 50/30/20 Benchmark</span>
+                <span id="allocTotalLabel">100%</span>
+              </div>
+              <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden flex">
+                <div id="barFixed" class="bg-slate-700 h-full transition-all" style="width: 0%" title="Fixed Bills"></div>
+                <div id="barDaily" class="bg-amber-400 h-full transition-all" style="width: 0%" title="Daily Spend"></div>
+                <div id="barInvest" class="bg-emerald-500 h-full transition-all" style="width: 0%" title="Investments"></div>
+                <div id="barSurplus" class="bg-indigo-300 h-full transition-all" style="width: 0%" title="Unallocated Surplus"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 mt-3 text-xs">
+                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-700"></span><span class="text-slate-600">Fixed Bills: <strong id="pctFixed">0%</strong></span></div>
+                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><span class="text-slate-600">Daily Spend: <strong id="pctDaily">0%</strong></span></div>
+                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span><span class="text-slate-600">Invested: <strong id="pctInvest">0%</strong></span></div>
+                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-indigo-300"></span><span class="text-slate-600">Surplus: <strong id="pctSurplus">0%</strong></span></div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/60 space-y-2">
+              <div class="text-xs font-semibold text-slate-700">Quick Daily Burn Check</div>
+              <div class="flex justify-between text-xs text-slate-600">
+                <span>Average daily spend this month</span>
+                <strong id="avgDailySpend" class="text-slate-900">₹0 / day</strong>
+              </div>
+              <div class="flex justify-between text-xs text-slate-600">
+                <span>Projected month-end daily total</span>
+                <strong id="projDailyTotal" class="text-slate-900">₹0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 space-y-3">
+            <h3 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+              Will This Investment Help You? — Personalized Suggestions
+            </h3>
+            <ul id="suggestionList" class="space-y-2.5 text-sm text-slate-700">
+              <!-- Populated dynamically -->
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts & Future Wealth Projection -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Projection Simulator -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Investment Growth Projection</h3>
+              <p class="text-xs text-slate-500">See how your monthly investments compound over time</p>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+              <input id="inflationToggle" type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+              Adjust for 6% inflation
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200/60">
+            <div>
+              <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                <span>Time Horizon</span>
+                <strong id="horizonLabel" class="text-slate-900">10 years</strong>
+              </div>
+              <input id="horizonSlider" type="range" min="1" max="30" value="10"
+                class="w-full accent-emerald-600 cursor-pointer" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+                <span>Expected Annual Return</span>
+                <strong id="returnLabel" class="text-slate-900">11.0%</strong>
+              </div>
+              <input id="returnSlider" type="range" min="4" max="18" step="0.5" value="11"
+                class="w-full accent-emerald-600 cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/60">
+              <div class="text-[11px] text-slate-500 font-medium">Total Invested</div>
+              <div id="projInvested" class="text-sm sm:text-base font-bold text-slate-800 mt-0.5">₹0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200/60">
+              <div class="text-[11px] text-emerald-700 font-medium">Estimated Gains</div>
+              <div id="projGains" class="text-sm sm:text-base font-bold text-emerald-700 mt-0.5">₹0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900 text-white">
+              <div class="text-[11px] text-slate-300 font-medium">Projected Value</div>
+              <div id="projTotal" class="text-sm sm:text-base font-bold mt-0.5">₹0</div>
+            </div>
+          </div>
+
+          <div class="relative h-72">
+            <canvas id="growthChart"></canvas>
+          </div>
+          <p id="whatIfNote" class="text-xs text-slate-600 bg-emerald-50/70 border border-emerald-200/60 rounded-lg px-3 py-2"></p>
+        </div>
+
+        <!-- Interactive Overview Chart Card -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm flex flex-col justify-between space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Interactive Money Flow</h3>
+              <p id="allocChartSubtitle" class="text-xs text-slate-500">Live from Bills, Daily Spend &amp; Investments</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+              <button id="ovChartMixBtn" type="button" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition">Cash Flow</button>
+              <button id="ovChartDailyBtn" type="button" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Daily Pulse</button>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="allocationChart"></canvas>
+          </div>
+          <div id="categoryTopList" class="space-y-1.5 pt-2 border-t border-slate-100 text-xs">
+            <!-- Top daily expense categories -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DAILY EXPENSES -->
+    <section id="tab-daily" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Add Daily Expense Form -->
+        <form id="dailyForm" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4 h-fit">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i>
+            Log Daily Expense
+          </h2>
+          <div>
+            <label for="dailyNote" class="block text-xs font-medium text-slate-600 mb-1">What (Expense / Item)</label>
+            <input id="dailyNote" type="text" placeholder="e.g., Lunch, Metro card, Groceries" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="dailyAmount" class="block text-xs font-medium text-slate-600 mb-1">How much</label>
+              <input id="dailyAmount" type="number" min="1" step="any" placeholder="0" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="dailyDate" class="block text-xs font-medium text-slate-600 mb-1">Select Date</label>
+              <input id="dailyDate" type="date" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div>
+            <label for="dailyCategory" class="block text-xs font-medium text-slate-600 mb-1">Category</label>
+            <select id="dailyCategory"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Food & Dining">Food &amp; Dining</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Transport">Transport &amp; Fuel</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Health">Health &amp; Pharmacy</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <button type="submit"
+            class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 rounded-xl transition shadow-sm">
+            Add Daily Expense
+          </button>
+        </form>
+
+        <!-- Daily Expense Analytics & Log -->
+        <div class="lg:col-span-8 space-y-5">
+          <!-- Filter Bar + Insights -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Daily Expense Log &amp; Insights</h2>
+                <p id="dailyFilterSubtitle" class="text-xs text-slate-500">Showing all entries for selected month</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="dailyScopeFilter" aria-label="Filter by month or date"
+                  class="text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 font-medium px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="MONTH">Filter by Month</option>
+                  <option value="DAY">Filter by Specific Date</option>
+                  <option value="ALL">All Time</option>
+                </select>
+                <input id="logMonthFilter" type="month" aria-label="Filter month"
+                  class="text-xs sm:text-sm rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <input id="logDateFilter" type="date" aria-label="Filter specific date"
+                  class="hidden text-xs sm:text-sm rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+
+            <!-- Filtered Spend & Top Category KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5">
+                <div class="text-[11px] font-medium text-slate-500">Total Spent (Filtered)</div>
+                <div id="logTotalSpent" class="text-lg font-bold text-slate-900 mt-0.5">₹0</div>
+                <div id="logEntryCount" class="text-[11px] text-slate-500 mt-0.5">0 entries</div>
+              </div>
+              <div class="rounded-xl bg-amber-50/80 border border-amber-200/70 p-3.5">
+                <div class="text-[11px] font-medium text-amber-800">Most Spent Category</div>
+                <div id="logTopCatName" class="text-base font-bold text-amber-950 mt-0.5 truncate">—</div>
+                <div id="logTopCatMeta" class="text-[11px] text-amber-700 mt-0.5">No expenses yet</div>
+              </div>
+              <div class="rounded-xl bg-emerald-50/70 border border-emerald-200/70 p-3.5">
+                <div class="text-[11px] font-medium text-emerald-800">Highest Single Expense</div>
+                <div id="logMaxSpent" class="text-lg font-bold text-emerald-950 mt-0.5">₹0</div>
+                <div id="logMaxMeta" class="text-[11px] text-emerald-700 mt-0.5 truncate">—</div>
+              </div>
+            </div>
+
+            <!-- Interactive Chart -->
+            <div class="pt-2 border-t border-slate-100 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-semibold text-slate-700">Interactive Spending Breakdown (click a bar to filter)</div>
+                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+                  <button id="dailyChartModeCat" type="button" class="px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition">By Category</button>
+                  <button id="dailyChartModeTrend" type="button" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Daily Trend</button>
+                </div>
+              </div>
+              <div class="relative h-64">
+                <canvas id="dailyAnalyticsChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Search, Category Filter & Expense Table -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <input id="dailySearch" type="text" placeholder="Search notes..."
+                  class="text-xs sm:text-sm rounded-lg border border-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <select id="dailyFilterCat"
+                  class="text-xs sm:text-sm rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="ALL">All Categories</option>
+                  <option value="Food & Dining">Food &amp; Dining</option>
+                  <option value="Groceries">Groceries</option>
+                  <option value="Transport">Transport &amp; Fuel</option>
+                  <option value="Shopping">Shopping</option>
+                  <option value="Health">Health &amp; Pharmacy</option>
+                  <option value="Entertainment">Entertainment</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <select id="dailySort" aria-label="Sort expenses"
+                class="text-xs sm:text-sm rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="date_desc">Newest First</option>
+                <option value="amt_desc">Highest Amount</option>
+                <option value="amt_asc">Lowest Amount</option>
+              </select>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs font-semibold text-slate-500">
+                    <th class="py-2.5 pr-3">Date</th>
+                    <th class="py-2.5 pr-3">Category</th>
+                    <th class="py-2.5 pr-3">Description</th>
+                    <th class="py-2.5 pr-3 text-right">Amount</th>
+                    <th class="py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="dailyTableBody" class="divide-y divide-slate-100 text-sm">
+                  <!-- Rows -->
+                </tbody>
+              </table>
+            </div>
+            <div id="dailyEmpty" class="hidden text-center py-8 text-sm text-slate-400">
+              No daily expenses match this filter yet. Add an entry on the left or switch date/month!
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MONTHLY BILLS / FIXED EXPENSES -->
+    <section id="tab-monthly" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form id="monthlyForm" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4 h-fit">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="calendar-plus" class="w-4 h-4 text-slate-700"></i>
+            Add Monthly Fixed Expense
+          </h2>
+          <div>
+            <label for="monthlyName" class="block text-xs font-medium text-slate-600 mb-1">Bill / Expense Name</label>
+            <input id="monthlyName" type="text" placeholder="e.g., House Rent, Broadband, Gym" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label for="monthlyCategory" class="block text-xs font-medium text-slate-600 mb-1">Type</label>
+            <select id="monthlyCategory"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Housing & Rent">Housing &amp; Rent</option>
+              <option value="Utilities & Internet">Utilities &amp; Internet</option>
+              <option value="EMI & Loans">EMI &amp; Loans</option>
+              <option value="Insurance">Insurance</option>
+              <option value="Subscriptions">Subscriptions</option>
+              <option value="Other Fixed">Other Fixed</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="monthlyAmount" class="block text-xs font-medium text-slate-600 mb-1">Monthly Amount</label>
+              <input id="monthlyAmount" type="number" min="1" step="any" placeholder="0" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="monthlyDueDay" class="block text-xs font-medium text-slate-600 mb-1">Due Day (1–31)</label>
+              <input id="monthlyDueDay" type="number" min="1" max="31" value="5" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <button type="submit"
+            class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 rounded-xl transition shadow-sm">
+            Add Monthly Bill
+          </button>
+        </form>
+
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Recurring Monthly Expenses</h2>
+              <p class="text-xs text-slate-500">Toggle active/paused or mark bills paid</p>
+            </div>
+            <div id="monthlyTotalBadge" class="text-sm font-bold text-slate-800 bg-slate-100 px-3 py-1 rounded-lg">
+              Total: ₹0
+            </div>
+          </div>
+
+          <div id="monthlyList" class="divide-y divide-slate-100">
+            <!-- Populated dynamically -->
+          </div>
+          <div id="monthlyEmpty" class="hidden text-center py-8 text-sm text-slate-400">
+            No monthly fixed expenses added yet.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MONTHLY INVESTMENTS -->
+    <section id="tab-investments" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form id="investForm" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4 h-fit">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-600"></i>
+            Add Monthly Investment
+          </h2>
+          <div>
+            <label for="investName" class="block text-xs font-medium text-slate-600 mb-1">Investment Name</label>
+            <input id="investName" type="text" placeholder="e.g., Nifty 50 Index SIP, PPF" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label for="investType" class="block text-xs font-medium text-slate-600 mb-1">Asset Class</label>
+            <select id="investType"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="Equity / Mutual Fund SIP">Equity / Mutual Fund SIP</option>
+              <option value="Index Fund / ETF">Index Fund / ETF</option>
+              <option value="PPF / EPF / Retirement">PPF / EPF / Retirement</option>
+              <option value="Fixed Deposit / Debt">Fixed Deposit / Debt</option>
+              <option value="Gold / Commodity">Gold / Commodity</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="investAmount" class="block text-xs font-medium text-slate-600 mb-1">Monthly Amount</label>
+              <input id="investAmount" type="number" min="1" step="any" placeholder="0" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="investReturn" class="block text-xs font-medium text-slate-600 mb-1">Est. Return (%/yr)</label>
+              <input id="investReturn" type="number" min="1" max="30" step="0.5" value="12" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <button type="submit"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2.5 rounded-xl transition shadow-sm">
+            Add Monthly Investment
+          </button>
+        </form>
+
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Your Monthly Investment Portfolio</h2>
+              <p class="text-xs text-slate-500">Active items feed directly into your Advisor &amp; Growth Projection</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="investAvgReturnBadge" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                Weighted Return: 0%
+              </span>
+              <span id="investTotalBadge" class="text-sm font-bold text-slate-800 bg-slate-100 px-3 py-1 rounded-lg">
+                Total: ₹0/mo
+              </span>
+            </div>
+          </div>
+
+          <div id="investList" class="divide-y divide-slate-100">
+            <!-- Populated dynamically -->
+          </div>
+          <div id="investEmpty" class="hidden text-center py-8 text-sm text-slate-400">
+            No monthly investments added yet. Add a SIP, PPF, or savings plan on the left.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: REMINDERS -->
+    <section id="tab-reminders" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form id="reminderForm" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4 h-fit">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="bell-plus" class="w-4 h-4 text-emerald-600"></i>
+            Add Custom Reminder
+          </h2>
+          <div>
+            <label for="remTitle" class="block text-xs font-medium text-slate-600 mb-1">Reminder Title</label>
+            <input id="remTitle" type="text" placeholder="e.g., Pay Credit Card Bill, SIP Top-up" required
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="remDate" class="block text-xs font-medium text-slate-600 mb-1">Due Date</label>
+              <input id="remDate" type="date" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="remRepeat" class="block text-xs font-medium text-slate-600 mb-1">Repeat</label>
+              <select id="remRepeat"
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="none">One-time</option>
+                <option value="monthly">Monthly</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label for="remNote" class="block text-xs font-medium text-slate-600 mb-1">Notes (optional)</label>
+            <input id="remNote" type="text" placeholder="e.g., Account ending 4210"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <button type="submit"
+            class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 rounded-xl transition shadow-sm">
+            Save Reminder
+          </button>
+
+          <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-700">Browser Alerts</span>
+              <span id="notifStatusLabel" class="text-[11px] text-slate-500">Off</span>
+            </div>
+            <button id="enableNotifBtn" type="button"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+              Enable Browser Notifications
+            </button>
+            <p class="text-[11px] text-slate-400">Tip: Use the Calendar (.ics) button on any reminder to get phone push notifications even when the browser is closed.</p>
+          </div>
+        </form>
+
+        <div class="lg:col-span-8 space-y-6">
+          <!-- Recurring Monthly Bill Reminders -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Monthly Recurring Bill Reminders</h2>
+                <p class="text-xs text-slate-500">Auto-tracked from your Monthly Bills for the selected month</p>
+              </div>
+              <span id="billRemSummary" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">0 due</span>
+            </div>
+            <div id="billRemindersList" class="divide-y divide-slate-100"></div>
+            <div id="billRemindersEmpty" class="hidden text-center py-5 text-sm text-slate-400">
+              No active monthly bills yet. Add bills in the Monthly Bills tab to track due dates.
+            </div>
+          </div>
+
+          <!-- Custom Reminders List -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Your Custom Reminders</h2>
+                <p class="text-xs text-slate-500">Personal tasks, payments, or investment check-ins</p>
+              </div>
+            </div>
+            <div id="customRemindersList" class="divide-y divide-slate-100"></div>
+            <div id="customRemindersEmpty" class="hidden text-center py-5 text-sm text-slate-400">
+              No custom reminders added yet. Create one on the left!
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- In-page Modal for Reset / Clear -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Manage Your Data</h3>
+      <p class="text-sm text-slate-600">
+        Your entries are saved locally in this browser. You can clear everything to start from scratch, or restore the sample budget.
+      </p>
+      <div class="flex flex-col sm:flex-row gap-2 pt-2">
+        <button id="clearAllBtn" class="flex-1 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition">
+          Clear All Data
+        </button>
+        <button id="restoreSampleBtn" class="flex-1 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold transition">
+          Restore Sample
+        </button>
+        <button id="closeModalBtn" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-medium transition">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync Modal -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4 my-8">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-emerald-600"></i>
+          <h3 class="text-base font-bold text-slate-900">Firebase Cross-Device Sync</h3>
+        </div>
+        <button id="closeSyncModalBtn" class="text-slate-400 hover:text-slate-700 text-sm font-medium px-2 py-1">Close</button>
+      </div>
+
+      <div id="fileProtocolWarn" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1">
+        <div class="font-semibold">Opened from local file (file://)</div>
+        <p>Local expense tracking works offline, but Firebase sign-in requires an <strong>http://localhost</strong> or <strong>https://</strong> URL (for example, running <code class="bg-amber-100 px-1 rounded">python3 -m http.server 8000</code> or dropping the file onto Netlify Drop).</p>
+      </div>
+
+      <div id="syncSignedOutView" class="space-y-4">
+        <div class="space-y-1.5">
+          <label for="fbConfigInput" class="block text-xs font-semibold text-slate-700">1. Paste your Firebase Web Config (JSON or JS object)</label>
+          <textarea id="fbConfigInput" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}'
+            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+          <div class="flex items-center justify-between">
+            <button id="saveFbConfigBtn" type="button"
+              class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white transition">
+              Save &amp; Connect Config
+            </button>
+            <span id="fbConfigStatus" class="text-xs text-slate-500">Not configured</span>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 pt-3 space-y-3">
+          <div class="text-xs font-semibold text-slate-700">2. Sign in to sync across devices</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="fbEmailInput" type="email" placeholder="Email address"
+              class="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input id="fbPasswordInput" type="password" placeholder="Password (min 6 chars)"
+              class="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="fbEmailSignInBtn" type="button"
+              class="flex-1 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+              Sign In
+            </button>
+            <button id="fbEmailSignUpBtn" type="button"
+              class="flex-1 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+              Create Account
+            </button>
+          </div>
+          <button id="fbGoogleSignInBtn" type="button"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition flex items-center justify-center gap-2">
+            Continue with Google
+          </button>
+        </div>
+
+        <details class="text-xs text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+          <summary class="font-semibold text-slate-700 cursor-pointer">Firestore Security Rules (recommended)</summary>
+          <pre class="mt-2 text-[11px] overflow-x-auto text-slate-700">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/fintrack/{docId} {
+      allow read, write: if request.auth != null &amp;&amp; request.auth.uid == userId;
+    }
+  }
+}</pre>
+        </details>
+      </div>
+
+      <div id="syncSignedInView" class="hidden space-y-4">
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-emerald-900">Connected &amp; Syncing</div>
+            <div id="syncUserEmail" class="text-xs text-emerald-700 mt-0.5"></div>
+            <div id="syncLastTime" class="text-[11px] text-emerald-600 mt-0.5"></div>
+          </div>
+          <button id="fbSyncNowBtn" type="button"
+            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            Sync Now
+          </button>
+        </div>
+        <div class="flex justify-end">
+          <button id="fbSignOutBtn" type="button"
+            class="px-4 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold transition">
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable Edit Item Modal -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <form id="editModalForm" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="editModalTitle" class="text-base font-bold text-slate-900">Edit Item</h3>
+        <button id="closeEditModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-sm font-medium px-2 py-1">Cancel</button>
+      </div>
+      <div id="editModalFields" class="space-y-3"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelEditBtn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-medium transition">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+          Save Changes
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'fintrack_personal_v1';
+      const CURRENCY_SYMBOLS = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
+
+      const today = new Date();
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const todayStr = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
+      const defaultMonth = todayStr.slice(0, 7);
+
+      function getSampleState() {
+        const m = defaultMonth;
+        return {
+          currency: 'INR',
+          selectedDate: todayStr,
+          selectedMonth: m,
+          income: 75000,
+          emergencyFund: 180000,
+          horizonYears: 10,
+          expectedReturn: 11.0,
+          inflationAdjusted: false,
+          monthlyBills: [
+            { id: 'mb1', name: 'House Rent', category: 'Housing & Rent', amount: 18000, dueDay: 5, active: true, paidMonth: m },
+            { id: 'mb2', name: 'Electricity & Water', category: 'Utilities & Internet', amount: 2200, dueDay: 10, active: true, paidMonth: '' },
+            { id: 'mb3', name: 'Fiber Broadband & Mobile', category: 'Utilities & Internet', amount: 1400, dueDay: 6, active: true, paidMonth: '' },
+            { id: 'mb4', name: 'Health Insurance', category: 'Insurance', amount: 1500, dueDay: 15, active: true, paidMonth: m }
+          ],
+          reminders: [
+            { id: 'rem1', title: 'Review Monthly SIP Top-up', date: todayStr, repeat: 'monthly', note: 'Check if surplus allows +10% step-up', done: false }
+          ],
+          dailyExpenses: [
+            { id: 'de1', date: m + '-01', category: 'Groceries', note: 'Weekly vegetables & staples', amount: 1650 },
+            { id: 'de2', date: m + '-02', category: 'Transport', note: 'Metro pass top-up', amount: 600 },
+            { id: 'de3', date: m + '-03', category: 'Food & Dining', note: 'Lunch with colleagues', amount: 420 }
+          ],
+          investments: [
+            { id: 'inv1', name: 'Nifty 50 Index SIP', type: 'Index Fund / ETF', amount: 10000, returnRate: 12, active: true },
+            { id: 'inv2', name: 'Flexi Cap Mutual Fund', type: 'Equity / Mutual Fund SIP', amount: 5000, returnRate: 13, active: true },
+            { id: 'inv3', name: 'PPF Contribution', type: 'PPF / EPF / Retirement', amount: 3000, returnRate: 7.1, active: true }
+          ]
+        };
+      }
+
+      let state = loadState();
+      let growthChartInstance = null;
+      let allocationChartInstance = null;
+      let dailyAnalyticsChartInstance = null;
+      let dailyChartMode = 'category';
+      let ovChartMode = 'mix';
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return parsed;
+          }
+        } catch (e) {}
+        return getSampleState();
+      }
+
+      const FB_CONFIG_KEY = 'fintrack_firebase_config_v1';
+      let fbApp = null;
+      let fbAuth = null;
+      let fbDb = null;
+      let fbUser = null;
+      let fbUnsub = null;
+      let applyingRemote = false;
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+        if (!applyingRemote && fbUser && fbDb) {
+          pushToCloud();
+        }
+      }
+
+      function sym() {
+        return '₹';
+      }
+
+      function fmt(num) {
+        const n = Number(num) || 0;
+        return '₹' + Math.round(n).toLocaleString('en-IN');
+      }
+
+      function fmtCompact(num) {
+        const n = Number(num) || 0;
+        if (n >= 10000000) return '₹' + (n / 10000000).toFixed(2) + ' Cr';
+        if (n >= 100000) return '₹' + (n / 100000).toFixed(2) + ' L';
+        return fmt(n);
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.remove('hidden');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+
+      function uid(prefix) {
+        return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      }
+
+      // Tabs (delegated + defensive display toggle)
+      function switchTab(target) {
+        if (!target) return;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.setAttribute('aria-selected', b.getAttribute('data-tab') === target ? 'true' : 'false');
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+          const match = p.id === 'tab-' + target;
+          p.classList.toggle('hidden', !match);
+          p.style.display = match ? '' : 'none';
+        });
+        if (target === 'overview') {
+          try { renderCharts(); } catch (e) {}
+        } else if (target === 'daily') {
+          try { renderDailyTable(); } catch (e) {}
+        }
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+      }
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tab-btn[data-tab]');
+        if (!btn) return;
+        e.preventDefault();
+        switchTab(btn.getAttribute('data-tab'));
+      });
+
+      // Top Controls
+      const monthFilter = document.getElementById('monthFilter');
+
+      const incomeInput = document.getElementById('incomeInput');
+      const emergencyFundInput = document.getElementById('emergencyFundInput');
+      const horizonSlider = document.getElementById('horizonSlider');
+      const returnSlider = document.getElementById('returnSlider');
+      const inflationToggle = document.getElementById('inflationToggle');
+
+      if (!state.selectedDate) state.selectedDate = (state.selectedMonth ? state.selectedMonth + '-01' : todayStr);
+      monthFilter.value = state.selectedDate;
+
+      incomeInput.value = state.income || 0;
+      emergencyFundInput.value = state.emergencyFund || 0;
+      horizonSlider.value = state.horizonYears || 10;
+      returnSlider.value = state.expectedReturn || 11;
+      inflationToggle.checked = Boolean(state.inflationAdjusted);
+      document.getElementById('dailyDate').value = state.selectedDate;
+      document.getElementById('quickDailyDate').value = state.selectedDate;
+      document.getElementById('logMonthFilter').value = state.selectedMonth || defaultMonth;
+      document.getElementById('logDateFilter').value = state.selectedDate || todayStr;
+
+      monthFilter.addEventListener('change', () => {
+        const picked = monthFilter.value || todayStr;
+        state.selectedDate = picked;
+        state.selectedMonth = picked.slice(0, 7);
+        document.getElementById('dailyDate').value = picked;
+        document.getElementById('quickDailyDate').value = picked;
+        document.getElementById('logMonthFilter').value = state.selectedMonth;
+        document.getElementById('logDateFilter').value = picked;
+        saveState();
+        renderAll();
+      });
+
+
+
+      incomeInput.addEventListener('input', () => {
+        state.income = Math.max(0, Number(incomeInput.value) || 0);
+        saveState();
+        renderSummaryAndAdvisor();
+        renderCharts();
+      });
+
+      emergencyFundInput.addEventListener('input', () => {
+        state.emergencyFund = Math.max(0, Number(emergencyFundInput.value) || 0);
+        saveState();
+        renderSummaryAndAdvisor();
+      });
+
+      horizonSlider.addEventListener('input', () => {
+        state.horizonYears = Number(horizonSlider.value) || 10;
+        saveState();
+        renderProjection();
+      });
+
+      returnSlider.addEventListener('input', () => {
+        state.expectedReturn = Number(returnSlider.value) || 10;
+        saveState();
+        renderProjection();
+      });
+
+      inflationToggle.addEventListener('change', () => {
+        state.inflationAdjusted = inflationToggle.checked;
+        saveState();
+        renderProjection();
+      });
+
+      // Daily Expenses Form
+      document.getElementById('dailyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const date = document.getElementById('dailyDate').value || todayStr;
+        const category = document.getElementById('dailyCategory').value;
+        const note = document.getElementById('dailyNote').value.trim();
+        const amount = Number(document.getElementById('dailyAmount').value);
+        if (!note || !amount || amount <= 0) return;
+
+        state.dailyExpenses.unshift({ id: uid('de'), date, category, note, amount });
+        state.selectedDate = date;
+        state.selectedMonth = date.slice(0, 7);
+        monthFilter.value = date;
+        saveState();
+        document.getElementById('dailyNote').value = '';
+        document.getElementById('dailyAmount').value = '';
+        document.getElementById('quickDailyDate').value = date;
+        renderAll();
+        showToast('Daily expense added');
+      });
+
+      document.getElementById('quickDailyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const note = document.getElementById('quickDailyWhat').value.trim();
+        const amount = Number(document.getElementById('quickDailyAmount').value);
+        const date = document.getElementById('quickDailyDate').value || todayStr;
+        if (!note || !amount || amount <= 0) return;
+
+        state.dailyExpenses.unshift({ id: uid('de'), date, category: 'Other', note, amount });
+        state.selectedDate = date;
+        state.selectedMonth = date.slice(0, 7);
+        monthFilter.value = date;
+        document.getElementById('dailyDate').value = date;
+        saveState();
+        document.getElementById('quickDailyWhat').value = '';
+        document.getElementById('quickDailyAmount').value = '';
+        renderAll();
+        showToast('Daily expense added');
+      });
+
+      document.getElementById('dailySearch').addEventListener('input', renderDailyTable);
+      document.getElementById('dailyFilterCat').addEventListener('change', renderDailyTable);
+      document.getElementById('dailySort').addEventListener('change', renderDailyTable);
+      document.getElementById('dailyScopeFilter').addEventListener('change', () => {
+        const scope = document.getElementById('dailyScopeFilter').value;
+        document.getElementById('logMonthFilter').classList.toggle('hidden', scope !== 'MONTH');
+        document.getElementById('logDateFilter').classList.toggle('hidden', scope !== 'DAY');
+        renderDailyTable();
+      });
+      document.getElementById('logMonthFilter').addEventListener('change', renderDailyTable);
+      document.getElementById('logDateFilter').addEventListener('change', renderDailyTable);
+
+      document.getElementById('dailyChartModeCat').addEventListener('click', () => {
+        dailyChartMode = 'category';
+        document.getElementById('dailyChartModeCat').className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition';
+        document.getElementById('dailyChartModeTrend').className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+        renderDailyTable();
+      });
+      document.getElementById('dailyChartModeTrend').addEventListener('click', () => {
+        dailyChartMode = 'trend';
+        document.getElementById('dailyChartModeTrend').className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition';
+        document.getElementById('dailyChartModeCat').className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+        renderDailyTable();
+      });
+
+      // Monthly Bills Form
+      document.getElementById('monthlyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('monthlyName').value.trim();
+        const category = document.getElementById('monthlyCategory').value;
+        const amount = Number(document.getElementById('monthlyAmount').value);
+        const dueDay = Math.min(31, Math.max(1, Number(document.getElementById('monthlyDueDay').value) || 5));
+        if (!name || !amount || amount <= 0) return;
+
+        state.monthlyBills.push({ id: uid('mb'), name, category, amount, dueDay, active: true, paidMonth: '' });
+        saveState();
+        document.getElementById('monthlyName').value = '';
+        document.getElementById('monthlyAmount').value = '';
+        renderAll();
+        showToast('Monthly bill added with due day ' + dueDay);
+      });
+
+      // Investments Form
+      document.getElementById('investForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('investName').value.trim();
+        const type = document.getElementById('investType').value;
+        const amount = Number(document.getElementById('investAmount').value);
+        const returnRate = Number(document.getElementById('investReturn').value) || 10;
+        if (!name || !amount || amount <= 0) return;
+
+        state.investments.push({ id: uid('inv'), name, type, amount, returnRate, active: true });
+        syncWeightedReturn();
+        saveState();
+        document.getElementById('investName').value = '';
+        document.getElementById('investAmount').value = '';
+        renderAll();
+        showToast('Monthly investment added');
+      });
+
+      function syncWeightedReturn() {
+        const activeInvs = state.investments.filter(i => i.active);
+        const total = activeInvs.reduce((s, i) => s + i.amount, 0);
+        if (total > 0) {
+          const weighted = activeInvs.reduce((s, i) => s + i.amount * i.returnRate, 0) / total;
+          state.expectedReturn = Math.round(weighted * 2) / 2;
+          returnSlider.value = Math.min(18, Math.max(4, state.expectedReturn));
+        }
+      }
+
+      // Export CSV
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const rows = [['Type', 'Date/Status', 'Category', 'Name/Note', 'Amount', 'Return%']];
+        state.monthlyBills.forEach(b => rows.push(['Monthly Bill', b.active ? 'Active' : 'Paused', b.category, b.name, b.amount, '']));
+        state.dailyExpenses.forEach(d => rows.push(['Daily Expense', d.date, d.category, d.note, d.amount, '']));
+        state.investments.forEach(i => rows.push(['Investment', i.active ? 'Active' : 'Paused', i.type, i.name, i.amount, i.returnRate]));
+
+        const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'fintrack-' + state.selectedMonth + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported CSV');
+      });
+
+      // Reset Modal
+      const resetModal = document.getElementById('resetModal');
+      document.getElementById('resetModalBtn').addEventListener('click', () => {
+        resetModal.classList.remove('hidden');
+        resetModal.classList.add('flex');
+      });
+      document.getElementById('closeModalBtn').addEventListener('click', () => {
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+      });
+      document.getElementById('clearAllBtn').addEventListener('click', () => {
+        state.income = 0;
+        state.emergencyFund = 0;
+        state.monthlyBills = [];
+        state.dailyExpenses = [];
+        state.investments = [];
+        state.reminders = [];
+        incomeInput.value = 0;
+        emergencyFundInput.value = 0;
+        saveState();
+        renderAll();
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        showToast('All data cleared');
+      });
+      document.getElementById('restoreSampleBtn').addEventListener('click', () => {
+        state = getSampleState();
+        monthFilter.value = state.selectedDate || todayStr;
+        document.getElementById('dailyDate').value = monthFilter.value;
+        incomeInput.value = state.income;
+        emergencyFundInput.value = state.emergencyFund;
+        horizonSlider.value = state.horizonYears;
+        returnSlider.value = state.expectedReturn;
+        inflationToggle.checked = state.inflationAdjusted;
+        saveState();
+        renderAll();
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        showToast('Sample data restored');
+      });
+
+      // Calculations
+      function getMetrics() {
+        const monthDaily = state.dailyExpenses.filter(d => d.date && d.date.startsWith(state.selectedMonth));
+        const dailyTotal = monthDaily.reduce((s, d) => s + Number(d.amount || 0), 0);
+        const activeBills = state.monthlyBills.filter(b => b.active);
+        const monthlyTotal = activeBills.reduce((s, b) => s + Number(b.amount || 0), 0);
+        const activeInvs = state.investments.filter(i => i.active);
+        const investTotal = activeInvs.reduce((s, i) => s + Number(i.amount || 0), 0);
+        const income = Number(state.income) || 0;
+        const totalExpenses = monthlyTotal + dailyTotal;
+        const surplus = income - totalExpenses - investTotal;
+        const weightedReturn = investTotal > 0
+          ? activeInvs.reduce((s, i) => s + i.amount * i.returnRate, 0) / investTotal
+          : state.expectedReturn;
+
+        const selectedDateItems = state.dailyExpenses.filter(d => d.date === todayStr);
+        const selectedDateSpend = selectedDateItems.reduce((s, d) => s + Number(d.amount || 0), 0);
+        return {
+          income,
+          monthDaily,
+          dailyTotal,
+          selectedDateItems,
+          selectedDateSpend,
+          activeBills,
+          totalBillsCount: state.monthlyBills.length,
+          monthlyTotal,
+          activeInvs,
+          totalInvsCount: state.investments.length,
+          investTotal,
+          totalExpenses,
+          surplus,
+          weightedReturn
+        };
+      }
+
+      function renderSummaryAndAdvisor() {
+        const m = getMetrics();
+        document.getElementById('kpiCurrencyPrefix').textContent = sym();
+        document.getElementById('efCurrencyPrefix').textContent = sym();
+
+        document.getElementById('kpiMonthlyBills').textContent = fmt(m.monthlyTotal);
+        document.getElementById('kpiMonthlyCount').textContent = `${m.activeBills.length} of ${m.totalBillsCount} active`;
+
+        document.getElementById('kpiSelectedDateSpend').textContent = fmt(m.selectedDateSpend);
+        document.getElementById('kpiSelectedDateLabel').textContent = `${m.selectedDateItems.length} entr${m.selectedDateItems.length === 1 ? 'y' : 'ies'} today (${todayStr})`;
+
+        document.getElementById('kpiDailySpend').textContent = fmt(m.totalExpenses);
+        document.getElementById('kpiDailyCount').textContent = `Bills ${fmtCompact(m.monthlyTotal)} + Daily ${fmtCompact(m.dailyTotal)}`;
+
+        document.getElementById('kpiInvested').textContent = fmt(m.investTotal);
+        const investPct = m.income > 0 ? (m.investTotal / m.income) * 100 : 0;
+        document.getElementById('kpiInvestPct').textContent = `${m.activeInvs.length} of ${m.totalInvsCount} active (${investPct.toFixed(1)}%)`;
+
+        const surplusEl = document.getElementById('kpiSurplus');
+        surplusEl.textContent = fmt(m.surplus);
+        surplusEl.className = 'text-lg sm:text-xl font-bold ' + (m.surplus >= 0 ? 'text-indigo-700' : 'text-rose-600');
+        document.getElementById('kpiSurplusNote').textContent = m.surplus >= 0 ? 'Unallocated buffer' : 'Over monthly budget';
+
+        // Allocation bar
+        const denom = Math.max(m.income, m.totalExpenses + m.investTotal, 1);
+        const pFixed = (m.monthlyTotal / denom) * 100;
+        const pDaily = (m.dailyTotal / denom) * 100;
+        const pInvest = (m.investTotal / denom) * 100;
+        const pSurplus = Math.max(0, (m.surplus / denom) * 100);
+
+        document.getElementById('barFixed').style.width = pFixed.toFixed(1) + '%';
+        document.getElementById('barDaily').style.width = pDaily.toFixed(1) + '%';
+        document.getElementById('barInvest').style.width = pInvest.toFixed(1) + '%';
+        document.getElementById('barSurplus').style.width = pSurplus.toFixed(1) + '%';
+
+        document.getElementById('pctFixed').textContent = (m.income > 0 ? (m.monthlyTotal / m.income) * 100 : 0).toFixed(0) + '%';
+        document.getElementById('pctDaily').textContent = (m.income > 0 ? (m.dailyTotal / m.income) * 100 : 0).toFixed(0) + '%';
+        document.getElementById('pctInvest').textContent = investPct.toFixed(0) + '%';
+        document.getElementById('pctSurplus').textContent = (m.income > 0 ? Math.max(0, (m.surplus / m.income) * 100) : 0).toFixed(0) + '%';
+
+        // Daily burn rate
+        const [yr, mo] = (state.selectedMonth || defaultMonth).split('-').map(Number);
+        const daysInMonth = new Date(yr, mo, 0).getDate() || 30;
+        const isCurrentMonth = state.selectedMonth === defaultMonth;
+        const elapsedDays = isCurrentMonth ? Math.max(1, today.getDate()) : daysInMonth;
+        const avgDaily = m.dailyTotal / elapsedDays;
+        document.getElementById('avgDailySpend').textContent = `${fmt(avgDaily)} / day`;
+        document.getElementById('projDailyTotal').textContent = fmt(avgDaily * daysInMonth);
+
+        // Emergency fund coverage
+        const efMonths = m.totalExpenses > 0 ? (state.emergencyFund || 0) / m.totalExpenses : 0;
+        document.getElementById('efCoverageText').textContent =
+          m.totalExpenses > 0
+            ? `Covers ${efMonths.toFixed(1)} months of your current expenses`
+            : 'Add expenses to calculate months covered';
+
+        // Advisor Verdict & Suggestions
+        const badge = document.getElementById('verdictBadge');
+        const headline = document.getElementById('verdictHeadline');
+        const subtext = document.getElementById('verdictSubtext');
+        const list = document.getElementById('suggestionList');
+        const suggestions = [];
+
+        if (m.income <= 0) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700';
+          badge.textContent = 'Needs Income';
+          headline.textContent = 'Enter your monthly income above to get an investment assessment.';
+          subtext.textContent = 'Once your income is set, FinTrack checks affordability, emergency cushion, and wealth impact.';
+          suggestions.push('Click the Monthly Income box at the top left to enter your monthly take-home pay.');
+        } else if (m.surplus < 0) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800';
+          badge.textContent = 'Cash Flow Deficit';
+          headline.textContent = `Your spending plus investments exceed income by ${fmt(Math.abs(m.surplus))}.`;
+          subtext.textContent = 'Investing on a negative monthly cash flow can force you into debt or early withdrawals.';
+          suggestions.push(`Trim ${fmt(Math.abs(m.surplus))} from daily discretionary spending or pause a non-essential bill before increasing investments.`);
+          if (m.investTotal > 0) {
+            suggestions.push(`Consider temporarily scaling monthly investments from ${fmt(m.investTotal)} to ${fmt(Math.max(0, m.income - m.totalExpenses))} until cash flow is positive.`);
+          }
+        } else if (m.investTotal === 0) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+          badge.textContent = 'Not Investing Yet';
+          headline.textContent = `You have ${fmt(m.surplus)} in monthly surplus that isn't working for you yet.`;
+          subtext.textContent = 'Starting even a modest monthly SIP can compound significantly over 5–10 years.';
+          const target20 = m.income * 0.2;
+          suggestions.push(`Aim to invest ${fmt(Math.min(m.surplus, target20))} per month (targeting 20% of income) in the Investments tab.`);
+        } else if (investPct >= 20 && efMonths >= 3) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+          badge.textContent = 'Strong Track';
+          headline.textContent = `Yes — investing ${investPct.toFixed(1)}% of income is sustainable and builds strong wealth.`;
+          subtext.textContent = 'Your expenses are covered, you have an emergency cushion, and your monthly surplus stays positive.';
+          suggestions.push(`Your ${fmt(m.investTotal)}/mo plan beats the 20% savings benchmark while leaving ${fmt(m.surplus)}/mo as buffer.`);
+          if (m.surplus > m.income * 0.1) {
+            suggestions.push(`You still have ${fmt(m.surplus)} unallocated—putting half (${fmt(m.surplus * 0.5)}/mo) into a step-up SIP accelerates your goal.`);
+          }
+        } else if (investPct >= 10) {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-800';
+          badge.textContent = 'Good Start';
+          headline.textContent = `Yes, this ${investPct.toFixed(1)}% investment helps — and you have room to grow.`;
+          subtext.textContent = 'You are cash-flow positive, which means your monthly investment is affordable.';
+          const gapTo20 = Math.max(0, m.income * 0.2 - m.investTotal);
+          if (gapTo20 > 0 && m.surplus >= gapTo20) {
+            suggestions.push(`Adding ${fmt(gapTo20)}/mo from your ${fmt(m.surplus)} surplus brings you to the recommended 20% investment rate.`);
+          } else if (gapTo20 > 0) {
+            suggestions.push(`Gradually stepping up your SIP by 10% each year will help bridge the ${fmt(gapTo20)}/mo gap to a 20% rate.`);
+          }
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+          badge.textContent = 'Modest Impact';
+          headline.textContent = `Investing ${investPct.toFixed(1)}% helps build the habit, but may fall short of big goals.`;
+          subtext.textContent = 'Try gradually raising your monthly contribution as income grows or daily expenses stabilize.';
+          suggestions.push(`Even increasing your monthly investment by ${fmt(Math.max(500, Math.round(m.income * 0.05)))} will noticeably boost 10-year compounding.`);
+        }
+
+        // Emergency fund check
+        if (m.income > 0 && m.totalExpenses > 0 && efMonths < 3 && m.investTotal > 0) {
+          suggestions.push(`Safety check: Your emergency fund covers ${efMonths.toFixed(1)} months of expenses. Consider directing part of your surplus until you reach 3–6 months (${fmt(m.totalExpenses * 3)}).`);
+        } else if (m.income > 0 && efMonths >= 6) {
+          suggestions.push(`Solid safety net: ${efMonths.toFixed(1)} months of expenses in emergency savings lets you stay invested through market dips.`);
+        }
+
+        // Expense ratio insight
+        if (m.income > 0 && (m.totalExpenses / m.income) > 0.75) {
+          suggestions.push(`Your combined expenses use ${((m.totalExpenses / m.income) * 100).toFixed(0)}% of income—reviewing top daily categories can free up extra investment room.`);
+        }
+
+        list.innerHTML = suggestions.map(s => `
+          <li class="flex items-start gap-2.5 bg-slate-50 rounded-xl px-3.5 py-2.5 border border-slate-200/60">
+            <span class="mt-1 w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span>${s}</span>
+          </li>
+        `).join('');
+      }
+
+      function calcSIP(monthlyAmt, annualRatePct, years, adjustInflation) {
+        const effectiveAnnual = adjustInflation
+          ? ((1 + annualRatePct / 100) / 1.06 - 1) * 100
+          : annualRatePct;
+        const r = effectiveAnnual / 100 / 12;
+        const labels = [];
+        const investedSeries = [];
+        const valueSeries = [];
+
+        for (let y = 0; y <= years; y++) {
+          labels.push('Yr ' + y);
+          const n = y * 12;
+          const invested = monthlyAmt * n;
+          let fv = invested;
+          if (n > 0 && Math.abs(r) > 1e-9) {
+            fv = monthlyAmt * ((Math.pow(1 + r, n) - 1) / r) * (1 + r);
+          }
+          investedSeries.push(Math.round(invested));
+          valueSeries.push(Math.round(fv));
+        }
+        return { labels, investedSeries, valueSeries };
+      }
+
+      function renderProjection() {
+        const m = getMetrics();
+        const years = Number(horizonSlider.value) || 10;
+        const rate = Number(returnSlider.value) || 11;
+        const adj = inflationToggle.checked;
+
+        document.getElementById('horizonLabel').textContent = `${years} year${years === 1 ? '' : 's'}`;
+        document.getElementById('returnLabel').textContent = `${rate.toFixed(1)}%`;
+
+        const sim = calcSIP(m.investTotal, rate, years, adj);
+        const totalInvested = sim.investedSeries[sim.investedSeries.length - 1] || 0;
+        const finalValue = sim.valueSeries[sim.valueSeries.length - 1] || 0;
+        const gains = Math.max(0, finalValue - totalInvested);
+
+        document.getElementById('projInvested').textContent = fmtCompact(totalInvested);
+        document.getElementById('projGains').textContent = fmtCompact(gains);
+        document.getElementById('projTotal').textContent = fmtCompact(finalValue);
+
+        const boostAmt = Math.max(500, Math.round(m.investTotal * 0.2) || 2000);
+        const simBoost = calcSIP(m.investTotal + boostAmt, rate, years, adj);
+        const boostVal = simBoost.valueSeries[simBoost.valueSeries.length - 1] || 0;
+        const extra = Math.max(0, boostVal - finalValue);
+        document.getElementById('whatIfNote').textContent =
+          `What if you add ${fmt(boostAmt)}/mo more? In ${years} years, your projected corpus grows by an extra ${fmtCompact(extra)} (to ${fmtCompact(boostVal)}).`;
+
+        if (typeof Chart === 'undefined') return;
+        const ctx = document.getElementById('growthChart').getContext('2d');
+        if (growthChartInstance) growthChartInstance.destroy();
+        growthChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: sim.labels,
+            datasets: [
+              {
+                label: adj ? 'Real Value (Inflation-Adjusted)' : 'Projected Value',
+                data: sim.valueSeries,
+                borderColor: '#059669',
+                backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                fill: true,
+                tension: 0.3,
+                borderWidth: 2.5,
+                pointRadius: 2
+              },
+              {
+                label: 'Total Invested',
+                data: sim.investedSeries,
+                borderColor: '#64748b',
+                borderDash: [5, 5],
+                fill: false,
+                tension: 0.1,
+                borderWidth: 2,
+                pointRadius: 0
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } },
+              tooltip: {
+                callbacks: {
+                  label: (c) => `${c.dataset.label}: ${fmt(c.parsed.y)}`
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: { callback: (v) => fmtCompact(v) },
+                grid: { color: '#f1f5f9' }
+              },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      document.getElementById('ovChartMixBtn').addEventListener('click', () => {
+        ovChartMode = 'mix';
+        document.getElementById('ovChartMixBtn').className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition';
+        document.getElementById('ovChartDailyBtn').className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+        renderAllocationChart();
+      });
+      document.getElementById('ovChartDailyBtn').addEventListener('click', () => {
+        ovChartMode = 'daily';
+        document.getElementById('ovChartDailyBtn').className = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-xs transition';
+        document.getElementById('ovChartMixBtn').className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+        renderAllocationChart();
+      });
+
+      function renderAllocationChart() {
+        const m = getMetrics();
+        const dataVals = [m.monthlyTotal, m.dailyTotal, m.investTotal, Math.max(0, m.surplus)];
+        const hasAny = dataVals.some(v => v > 0);
+        const subEl = document.getElementById('allocChartSubtitle');
+
+        if (typeof Chart !== 'undefined') {
+          const ctx = document.getElementById('allocationChart').getContext('2d');
+          if (allocationChartInstance) allocationChartInstance.destroy();
+
+          if (ovChartMode === 'mix') {
+            subEl.textContent = 'Live from Bills, Daily Spend & Investments';
+            allocationChartInstance = new Chart(ctx, {
+              type: 'doughnut',
+              data: {
+                labels: ['Monthly Bills', 'Daily Spend', 'Expected Invest', 'Surplus'],
+                datasets: [{
+                  data: hasAny ? dataVals : [1],
+                  backgroundColor: hasAny ? ['#334155', '#fbbf24', '#10b981', '#a5b4fc'] : ['#e2e8f0'],
+                  borderWidth: 0
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '66%',
+                plugins: {
+                  legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } },
+                  tooltip: {
+                    enabled: hasAny,
+                    callbacks: { label: (c) => `${c.label}: ${fmt(c.parsed)}` }
+                  }
+                }
+              }
+            });
+          } else {
+            subEl.textContent = `Daily spending across ${state.selectedMonth} (click a bar to select date)`;
+            const dayMap = {};
+            m.monthDaily.forEach(d => { dayMap[d.date] = (dayMap[d.date] || 0) + Number(d.amount || 0); });
+            if (!(state.selectedDate in dayMap) && state.selectedDate.startsWith(state.selectedMonth)) {
+              dayMap[state.selectedDate] = 0;
+            }
+            const sortedDates = Object.keys(dayMap).sort();
+            const labels = sortedDates.length ? sortedDates.map(dt => dt.slice(8)) : ['—'];
+            const values = sortedDates.length ? sortedDates.map(dt => dayMap[dt]) : [0];
+            allocationChartInstance = new Chart(ctx, {
+              type: 'bar',
+              data: {
+                labels,
+                datasets: [{
+                  label: 'Daily Spend',
+                  data: values,
+                  backgroundColor: sortedDates.map(dt => dt === state.selectedDate ? '#d97706' : '#fcd34d'),
+                  borderRadius: 6
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (_, els) => {
+                  if (els && els.length > 0 && sortedDates.length > 0) {
+                    const picked = sortedDates[els[0].index];
+                    state.selectedDate = picked;
+                    monthFilter.value = picked;
+                    document.getElementById('dailyDate').value = picked;
+                    document.getElementById('quickDailyDate').value = picked;
+                    document.getElementById('logDateFilter').value = picked;
+                    saveState();
+                    renderAll();
+                  }
+                },
+                plugins: {
+                  legend: { display: false },
+                  tooltip: { callbacks: { label: (c) => fmt(c.parsed.y) } }
+                },
+                scales: {
+                  y: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v) }, grid: { color: '#f1f5f9' } },
+                  x: { grid: { display: false } }
+                }
+              }
+            });
+          }
+        }
+
+        // Top daily categories
+        const catMap = {};
+        m.monthDaily.forEach(d => {
+          catMap[d.category] = (catMap[d.category] || 0) + Number(d.amount || 0);
+        });
+        const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const catContainer = document.getElementById('categoryTopList');
+        if (sortedCats.length === 0) {
+          catContainer.innerHTML = '<div class="text-slate-400">No daily expenses logged for this month yet.</div>';
+        } else {
+          catContainer.innerHTML = '<div class="font-semibold text-slate-700 mb-1">Top Daily Categories</div>' +
+            sortedCats.map(([cat, amt]) => `
+              <div class="flex justify-between text-slate-600">
+                <span>${cat}</span>
+                <strong class="text-slate-900">${fmt(amt)}</strong>
+              </div>
+            `).join('');
+        }
+      }
+
+      function renderCharts() {
+        renderProjection();
+        renderAllocationChart();
+      }
+
+      function renderDailyAnalytics(items) {
+        const total = items.reduce((s, d) => s + Number(d.amount || 0), 0);
+        document.getElementById('logTotalSpent').textContent = fmt(total);
+        document.getElementById('logEntryCount').textContent = `${items.length} entr${items.length === 1 ? 'y' : 'ies'}`;
+
+        const catTotals = {};
+        let maxItem = null;
+        items.forEach(d => {
+          const amt = Number(d.amount || 0);
+          catTotals[d.category] = (catTotals[d.category] || 0) + amt;
+          if (!maxItem || amt > Number(maxItem.amount || 0)) maxItem = d;
+        });
+
+        const sortedCats = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+        if (sortedCats.length > 0 && total > 0) {
+          const [topCat, topAmt] = sortedCats[0];
+          const share = ((topAmt / total) * 100).toFixed(0);
+          document.getElementById('logTopCatName').textContent = topCat;
+          document.getElementById('logTopCatMeta').textContent = `${fmt(topAmt)} (${share}% of spend)`;
+        } else {
+          document.getElementById('logTopCatName').textContent = '—';
+          document.getElementById('logTopCatMeta').textContent = 'No expenses in range';
+        }
+
+        if (maxItem) {
+          document.getElementById('logMaxSpent').textContent = fmt(maxItem.amount);
+          document.getElementById('logMaxMeta').textContent = `${maxItem.note} (${maxItem.date})`;
+        } else {
+          document.getElementById('logMaxSpent').textContent = fmt(0);
+          document.getElementById('logMaxMeta').textContent = '—';
+        }
+
+        if (typeof Chart === 'undefined') return;
+        const canvas = document.getElementById('dailyAnalyticsChart');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (dailyAnalyticsChartInstance) dailyAnalyticsChartInstance.destroy();
+
+        if (dailyChartMode === 'category') {
+          const labels = sortedCats.length ? sortedCats.map(c => c[0]) : ['No Data'];
+          const values = sortedCats.length ? sortedCats.map(c => c[1]) : [0];
+          const colors = ['#f59e0b', '#10b981', '#6366f1', '#ec4899', '#06b6d4', '#8b5cf6', '#64748b'];
+          dailyAnalyticsChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [{
+                label: 'Spent',
+                data: values,
+                backgroundColor: labels.map((_, idx) => colors[idx % colors.length]),
+                borderRadius: 8
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              onClick: (_, elements) => {
+                if (elements && elements.length > 0 && sortedCats.length > 0) {
+                  const clickedCat = labels[elements[0].index];
+                  const sel = document.getElementById('dailyFilterCat');
+                  sel.value = sel.value === clickedCat ? 'ALL' : clickedCat;
+                  renderDailyTable();
+                }
+              },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  callbacks: { label: (c) => `${fmt(c.parsed.y)} (${total > 0 ? ((c.parsed.y / total) * 100).toFixed(1) : 0}%)` }
+                }
+              },
+              scales: {
+                y: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v) }, grid: { color: '#f1f5f9' } },
+                x: { grid: { display: false } }
+              }
+            }
+          });
+        } else {
+          const dateTotals = {};
+          items.forEach(d => { dateTotals[d.date] = (dateTotals[d.date] || 0) + Number(d.amount || 0); });
+          const sortedDates = Object.keys(dateTotals).sort();
+          const labels = sortedDates.length ? sortedDates : ['No Data'];
+          const values = sortedDates.length ? sortedDates.map(dt => dateTotals[dt]) : [0];
+          dailyAnalyticsChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels,
+              datasets: [{
+                label: 'Daily Spend',
+                data: values,
+                borderColor: '#f59e0b',
+                backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                fill: true,
+                tension: 0.3,
+                borderWidth: 2.5,
+                pointRadius: 4
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: (c) => fmt(c.parsed.y) } }
+              },
+              scales: {
+                y: { beginAtZero: true, ticks: { callback: (v) => fmtCompact(v) }, grid: { color: '#f1f5f9' } },
+                x: { grid: { display: false } }
+              }
+            }
+          });
+        }
+      }
+
+      function renderDailyTable() {
+        const search = document.getElementById('dailySearch').value.trim().toLowerCase();
+        const cat = document.getElementById('dailyFilterCat').value;
+        const scope = document.getElementById('dailyScopeFilter').value;
+        const sortMode = document.getElementById('dailySort').value;
+        const logMonth = document.getElementById('logMonthFilter').value || state.selectedMonth;
+        const logDate = document.getElementById('logDateFilter').value || state.selectedDate;
+
+        const subtitle = document.getElementById('dailyFilterSubtitle');
+        if (scope === 'DAY') subtitle.textContent = `Showing entries for ${logDate}`;
+        else if (scope === 'MONTH') subtitle.textContent = `Showing all entries for ${logMonth}`;
+        else subtitle.textContent = 'Showing all recorded daily expenses';
+
+        const tbody = document.getElementById('dailyTableBody');
+        const empty = document.getElementById('dailyEmpty');
+
+        const dateScoped = state.dailyExpenses.filter(d => {
+          if (!d.date) return false;
+          if (scope === 'DAY') return d.date === logDate;
+          if (scope === 'MONTH') return d.date.startsWith(logMonth);
+          return true;
+        });
+
+        const filtered = dateScoped.filter(d => {
+          if (cat !== 'ALL' && d.category !== cat) return false;
+          if (search && !d.note.toLowerCase().includes(search) && !d.category.toLowerCase().includes(search)) return false;
+          return true;
+        }).sort((a, b) => {
+          if (sortMode === 'amt_desc') return Number(b.amount) - Number(a.amount);
+          if (sortMode === 'amt_asc') return Number(a.amount) - Number(b.amount);
+          return String(b.date).localeCompare(String(a.date));
+        });
+
+        renderDailyAnalytics(filtered);
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+        tbody.innerHTML = filtered.map(d => `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-2.5 pr-3 text-slate-500 whitespace-nowrap">${d.date}</td>
+            <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-xs font-medium">${d.category}</span></td>
+            <td class="py-2.5 pr-3 text-slate-800 font-medium">${escapeHtml(d.note)}</td>
+            <td class="py-2.5 pr-3 text-right font-semibold text-slate-900 whitespace-nowrap">${fmt(d.amount)}</td>
+            <td class="py-2.5 text-right whitespace-nowrap">
+              <button type="button" data-edit-daily="${d.id}" class="text-indigo-600 hover:text-indigo-800 text-xs font-medium px-2 py-1 rounded">Edit</button>
+              <button type="button" data-del-daily="${d.id}" class="text-slate-400 hover:text-rose-600 text-xs font-medium px-2 py-1 rounded">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      document.getElementById('dailyTableBody').addEventListener('click', (e) => {
+        const editId = e.target.getAttribute('data-edit-daily');
+        const delId = e.target.getAttribute('data-del-daily');
+        if (editId) {
+          openEditModal('daily', editId);
+        } else if (delId) {
+          state.dailyExpenses = state.dailyExpenses.filter(d => d.id !== delId);
+          saveState();
+          renderAll();
+          showToast('Expense removed');
+        }
+      });
+
+      function renderMonthlyList() {
+        const list = document.getElementById('monthlyList');
+        const empty = document.getElementById('monthlyEmpty');
+        const total = state.monthlyBills.filter(b => b.active).reduce((s, b) => s + Number(b.amount || 0), 0);
+        document.getElementById('monthlyTotalBadge').textContent = `Total: ${fmt(total)}`;
+
+        if (state.monthlyBills.length === 0) {
+          list.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+        list.innerHTML = state.monthlyBills.map(b => {
+          const isPaid = b.paidMonth === state.selectedMonth || b.paid === true;
+          const dueDay = b.dueDay || 5;
+          return `
+          <div class="py-3 flex flex-wrap items-center justify-between gap-3 ${b.active ? '' : 'opacity-50'}">
+            <div>
+              <div class="font-semibold text-sm text-slate-900">${escapeHtml(b.name)}</div>
+              <div class="text-xs text-slate-500">${b.category} &bull; Due day ${dueDay} each month</div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-2.5">
+              <span class="font-bold text-sm text-slate-900">${fmt(b.amount)}</span>
+              <button data-paid-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${isPaid ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-amber-200 bg-amber-50 text-amber-800'} font-medium">
+                ${isPaid ? 'Paid' : 'Mark Paid'}
+              </button>
+              <button data-toggle-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${b.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600'} font-medium">
+                ${b.active ? 'Active' : 'Paused'}
+              </button>
+              <button type="button" data-edit-bill="${b.id}" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">Edit</button>
+              <button type="button" data-del-bill="${b.id}" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1">Delete</button>
+            </div>
+          </div>
+        `;}).join('');
+      }
+
+      document.getElementById('monthlyList').addEventListener('click', (e) => {
+        const paidId = e.target.getAttribute('data-paid-bill');
+        const editId = e.target.getAttribute('data-edit-bill');
+        const toggleId = e.target.getAttribute('data-toggle-bill');
+        const delId = e.target.getAttribute('data-del-bill');
+        if (editId) {
+          openEditModal('bill', editId);
+        } else if (paidId) {
+          const item = state.monthlyBills.find(b => b.id === paidId);
+          if (item) {
+            const wasPaid = item.paidMonth === state.selectedMonth;
+            item.paidMonth = wasPaid ? '' : state.selectedMonth;
+            item.paid = !wasPaid;
+          }
+          saveState();
+          renderAll();
+          showToast('Bill payment status updated');
+        } else if (toggleId) {
+          const item = state.monthlyBills.find(b => b.id === toggleId);
+          if (item) item.active = !item.active;
+          saveState();
+          renderAll();
+        } else if (delId) {
+          state.monthlyBills = state.monthlyBills.filter(b => b.id !== delId);
+          saveState();
+          renderAll();
+          showToast('Monthly bill removed');
+        }
+      });
+
+      function renderInvestList() {
+        const list = document.getElementById('investList');
+        const empty = document.getElementById('investEmpty');
+        const active = state.investments.filter(i => i.active);
+        const total = active.reduce((s, i) => s + Number(i.amount || 0), 0);
+        const wRet = total > 0 ? active.reduce((s, i) => s + i.amount * i.returnRate, 0) / total : 0;
+
+        document.getElementById('investTotalBadge').textContent = `Total: ${fmt(total)}/mo`;
+        document.getElementById('investAvgReturnBadge').textContent = `Weighted Return: ${wRet.toFixed(1)}%`;
+
+        if (state.investments.length === 0) {
+          list.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+        list.innerHTML = state.investments.map(i => `
+          <div class="py-3 flex flex-wrap items-center justify-between gap-3 ${i.active ? '' : 'opacity-50'}">
+            <div>
+              <div class="font-semibold text-sm text-slate-900">${escapeHtml(i.name)}</div>
+              <div class="text-xs text-slate-500">${i.type} &bull; Est. ${i.returnRate}% / yr</div>
+            </div>
+            <div class="flex items-center gap-2 sm:gap-3">
+              <span class="font-bold text-sm text-emerald-700">${fmt(i.amount)}/mo</span>
+              <button data-toggle-inv="${i.id}" class="text-xs px-2.5 py-1 rounded-lg border ${i.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600'} font-medium">
+                ${i.active ? 'Active' : 'Paused'}
+              </button>
+              <button type="button" data-edit-inv="${i.id}" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">Edit</button>
+              <button type="button" data-del-inv="${i.id}" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1">Delete</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('investList').addEventListener('click', (e) => {
+        const editId = e.target.getAttribute('data-edit-inv');
+        const toggleId = e.target.getAttribute('data-toggle-inv');
+        const delId = e.target.getAttribute('data-del-inv');
+        if (editId) {
+          openEditModal('investment', editId);
+        } else if (toggleId) {
+          const item = state.investments.find(i => i.id === toggleId);
+          if (item) item.active = !item.active;
+          syncWeightedReturn();
+          saveState();
+          renderAll();
+        } else if (delId) {
+          state.investments = state.investments.filter(i => i.id !== delId);
+          syncWeightedReturn();
+          saveState();
+          renderAll();
+          showToast('Investment removed');
+        }
+      });
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Reminders & Bill Due Logic
+      if (!Array.isArray(state.reminders)) state.reminders = [];
+      document.getElementById('remDate').value = state.selectedDate || todayStr;
+      let bannerDismissed = false;
+
+      function getBillDueDate(bill, ym) {
+        const [y, m] = (ym || defaultMonth).split('-').map(Number);
+        const maxD = new Date(y, m, 0).getDate();
+        const d = Math.min(maxD, Math.max(1, Number(bill.dueDay) || 5));
+        return `${y}-${pad2(m)}-${pad2(d)}`;
+      }
+
+      function dayDiff(dateA, dateB) {
+        const a = new Date(dateA + 'T00:00:00');
+        const b = new Date(dateB + 'T00:00:00');
+        return Math.round((a - b) / 86400000);
+      }
+
+      function downloadIcs(title, dateStr, note, repeatRule) {
+        const dt = dateStr.replace(/-/g, '');
+        const rrule = repeatRule === 'monthly' ? '\nRRULE:FREQ=MONTHLY' : (repeatRule === 'weekly' ? '\nRRULE:FREQ=WEEKLY' : '');
+        const ics = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//FinTrack//Reminder//EN',
+          'BEGIN:VEVENT',
+          'UID:' + uid('ics') + '@fintrack',
+          'DTSTAMP:' + dt + 'T090000',
+          'DTSTART;VALUE=DATE:' + dt + rrule,
+          'SUMMARY:' + title.replace(/[,;\n]/g, ' '),
+          'DESCRIPTION:' + (note || 'FinTrack Reminder').replace(/[,;\n]/g, ' '),
+          'BEGIN:VALARM',
+          'TRIGGER:-PT0M',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:Reminder',
+          'END:VALARM',
+          'END:VEVENT',
+          'END:VCALENDAR'
+        ].join('\r\n');
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.ics';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Calendar reminder (.ics) downloaded');
+      }
+
+      function renderReminders() {
+        const activeBills = state.monthlyBills.filter(b => b.active);
+        const billListEl = document.getElementById('billRemindersList');
+        const billEmptyEl = document.getElementById('billRemindersEmpty');
+        const customListEl = document.getElementById('customRemindersList');
+        const customEmptyEl = document.getElementById('customRemindersEmpty');
+
+        let urgentCount = 0;
+
+        if (activeBills.length === 0) {
+          billListEl.innerHTML = '';
+          billEmptyEl.classList.remove('hidden');
+          document.getElementById('billRemSummary').textContent = '0 bills';
+        } else {
+          billEmptyEl.classList.add('hidden');
+          let unpaidDueCount = 0;
+          billListEl.innerHTML = activeBills.map(b => {
+            const dueDate = getBillDueDate(b, state.selectedMonth);
+            const isPaid = b.paidMonth === state.selectedMonth || b.paid === true;
+            const diff = dayDiff(dueDate, todayStr);
+            let statusBadge = '';
+            if (isPaid) {
+              statusBadge = '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold">Paid</span>';
+            } else if (diff < 0) {
+              unpaidDueCount++; urgentCount++;
+              statusBadge = `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-xs font-semibold">Overdue (${Math.abs(diff)}d)</span>`;
+            } else if (diff === 0) {
+              unpaidDueCount++; urgentCount++;
+              statusBadge = '<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-semibold">Due Today</span>';
+            } else if (diff <= 3) {
+              unpaidDueCount++; urgentCount++;
+              statusBadge = `<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-semibold">Due in ${diff}d</span>`;
+            } else {
+              statusBadge = `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-medium">Due ${dueDate}</span>`;
+            }
+            return `
+              <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-sm text-slate-900">${escapeHtml(b.name)}</span>
+                    ${statusBadge}
+                  </div>
+                  <div class="text-xs text-slate-500">${b.category} &bull; ${fmt(b.amount)}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-rem-paid="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${isPaid ? 'border-slate-200 bg-slate-50 text-slate-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'} font-semibold">
+                    ${isPaid ? 'Unmark Paid' : 'Mark Paid'}
+                  </button>
+                  <button data-rem-ics-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">
+                    + Calendar
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+          document.getElementById('billRemSummary').textContent = unpaidDueCount > 0 ? `${unpaidDueCount} due soon` : 'All clear';
+        }
+
+        const rems = Array.isArray(state.reminders) ? state.reminders : [];
+        if (rems.length === 0) {
+          customListEl.innerHTML = '';
+          customEmptyEl.classList.remove('hidden');
+        } else {
+          customEmptyEl.classList.add('hidden');
+          customListEl.innerHTML = rems.map(r => {
+            const diff = dayDiff(r.date, todayStr);
+            if (!r.done && diff <= 3) urgentCount++;
+            const repeatTxt = r.repeat && r.repeat !== 'none' ? ` • Repeats ${r.repeat}` : '';
+            return `
+              <div class="py-3 flex flex-wrap items-center justify-between gap-3 ${r.done ? 'opacity-50' : ''}">
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-sm text-slate-900 ${r.done ? 'line-through' : ''}">${escapeHtml(r.title)}</span>
+                    <span class="text-xs px-2 py-0.5 rounded-md ${r.done ? 'bg-slate-100 text-slate-500' : (diff <= 0 ? 'bg-rose-50 text-rose-700' : 'bg-indigo-50 text-indigo-700')} font-medium">
+                      ${r.date}${repeatTxt}
+                    </span>
+                  </div>
+                  ${r.note ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(r.note)}</div>` : ''}
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-toggle-rem="${r.id}" class="text-xs px-2.5 py-1 rounded-lg border ${r.done ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'} font-semibold">
+                    ${r.done ? 'Undo' : 'Done'}
+                  </button>
+                  <button data-ics-rem="${r.id}" class="text-xs px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">
+                    + Calendar
+                  </button>
+                  <button type="button" data-edit-rem="${r.id}" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">Edit</button>
+                  <button type="button" data-del-rem="${r.id}" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1">Delete</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Nav badge & top due banner
+        const navBadge = document.getElementById('reminderNavBadge');
+        const dueBanner = document.getElementById('dueBanner');
+        if (urgentCount > 0) {
+          navBadge.textContent = urgentCount;
+          navBadge.classList.remove('hidden');
+          if (!bannerDismissed) {
+            document.getElementById('dueBannerText').textContent =
+              `You have ${urgentCount} recurring bill${urgentCount === 1 ? '' : 's'} or reminder${urgentCount === 1 ? '' : 's'} due soon or overdue.`;
+            dueBanner.classList.remove('hidden');
+          }
+        } else {
+          navBadge.classList.add('hidden');
+          dueBanner.classList.add('hidden');
+        }
+
+        // Notification permission label
+        const statusEl = document.getElementById('notifStatusLabel');
+        if (typeof Notification !== 'undefined') {
+          statusEl.textContent = Notification.permission === 'granted' ? 'Enabled' : (Notification.permission === 'denied' ? 'Blocked' : 'Off');
+        } else {
+          statusEl.textContent = 'Unsupported';
+        }
+      }
+
+      document.getElementById('reminderForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('remTitle').value.trim();
+        const date = document.getElementById('remDate').value || todayStr;
+        const repeat = document.getElementById('remRepeat').value;
+        const note = document.getElementById('remNote').value.trim();
+        if (!title) return;
+        if (!Array.isArray(state.reminders)) state.reminders = [];
+        state.reminders.unshift({ id: uid('rem'), title, date, repeat, note, done: false });
+        saveState();
+        document.getElementById('remTitle').value = '';
+        document.getElementById('remNote').value = '';
+        renderAll();
+        showToast('Reminder added');
+      });
+
+      document.getElementById('billRemindersList').addEventListener('click', (e) => {
+        const paidId = e.target.getAttribute('data-rem-paid');
+        const icsId = e.target.getAttribute('data-rem-ics-bill');
+        if (paidId) {
+          const item = state.monthlyBills.find(b => b.id === paidId);
+          if (item) {
+            const wasPaid = item.paidMonth === state.selectedMonth;
+            item.paidMonth = wasPaid ? '' : state.selectedMonth;
+            item.paid = !wasPaid;
+          }
+          saveState();
+          renderAll();
+          showToast('Bill payment status updated');
+        } else if (icsId) {
+          const item = state.monthlyBills.find(b => b.id === icsId);
+          if (item) downloadIcs('Pay ' + item.name, getBillDueDate(item, state.selectedMonth), `Amount: ${fmt(item.amount)}`, 'monthly');
+        }
+      });
+
+      document.getElementById('customRemindersList').addEventListener('click', (e) => {
+        const editId = e.target.getAttribute('data-edit-rem');
+        const toggleId = e.target.getAttribute('data-toggle-rem');
+        const icsId = e.target.getAttribute('data-ics-rem');
+        const delId = e.target.getAttribute('data-del-rem');
+        if (editId) {
+          openEditModal('reminder', editId);
+        } else if (toggleId) {
+          const r = state.reminders.find(x => x.id === toggleId);
+          if (r) r.done = !r.done;
+          saveState();
+          renderAll();
+        } else if (icsId) {
+          const r = state.reminders.find(x => x.id === icsId);
+          if (r) downloadIcs(r.title, r.date, r.note, r.repeat);
+        } else if (delId) {
+          state.reminders = state.reminders.filter(x => x.id !== delId);
+          saveState();
+          renderAll();
+          showToast('Reminder removed');
+        }
+      });
+
+      document.getElementById('dueBannerViewBtn').addEventListener('click', () => {
+        switchTab('reminders');
+      });
+      document.getElementById('dueBannerDismissBtn').addEventListener('click', () => {
+        bannerDismissed = true;
+        document.getElementById('dueBanner').classList.add('hidden');
+      });
+
+      document.getElementById('enableNotifBtn').addEventListener('click', () => {
+        if (typeof Notification === 'undefined') {
+          showToast('Browser notifications are not supported here');
+          return;
+        }
+        try {
+          Notification.requestPermission().then((perm) => {
+            renderReminders();
+            if (perm === 'granted') {
+              new Notification('FinTrack Reminders Enabled', { body: 'You will see bill and custom reminders when FinTrack is open.' });
+            } else {
+              showToast('Notification permission: ' + perm);
+            }
+          });
+        } catch (err) {
+          showToast('Could not enable notifications');
+        }
+      });
+
+      // Reusable Edit Modal Logic
+      const editModal = document.getElementById('editModal');
+      const editModalFields = document.getElementById('editModalFields');
+      const editModalTitle = document.getElementById('editModalTitle');
+      let currentEdit = null;
+
+      function closeEditModal() {
+        editModal.classList.add('hidden');
+        editModal.classList.remove('flex');
+        currentEdit = null;
+      }
+      document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
+      document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
+
+      function openEditModal(type, id) {
+        currentEdit = { type, id };
+        const inputCls = 'w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500';
+        const lblCls = 'block text-xs font-medium text-slate-600 mb-1';
+
+        if (type === 'daily') {
+          const item = state.dailyExpenses.find(d => d.id === id);
+          if (!item) return;
+          editModalTitle.textContent = 'Edit Daily Expense';
+          const cats = ['Food & Dining', 'Groceries', 'Transport', 'Shopping', 'Health', 'Entertainment', 'Other'];
+          editModalFields.innerHTML = `
+            <div><label class="${lblCls}">What (Expense / Item)</label><input id="edNote" type="text" required class="${inputCls}" value="${escapeHtml(item.note)}" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="${lblCls}">How much (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
+              <div><label class="${lblCls}">Select Date</label><input id="edDate" type="date" required class="${inputCls}" value="${item.date}" /></div>
+            </div>
+            <div><label class="${lblCls}">Category</label><select id="edCat" class="${inputCls}">${cats.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          `;
+        } else if (type === 'bill') {
+          const item = state.monthlyBills.find(b => b.id === id);
+          if (!item) return;
+          editModalTitle.textContent = 'Edit Monthly Bill';
+          const cats = ['Housing & Rent', 'Utilities & Internet', 'EMI & Loans', 'Insurance', 'Subscriptions', 'Other Fixed'];
+          editModalFields.innerHTML = `
+            <div><label class="${lblCls}">Bill Name</label><input id="edName" type="text" required class="${inputCls}" value="${escapeHtml(item.name)}" /></div>
+            <div><label class="${lblCls}">Type</label><select id="edCat" class="${inputCls}">${cats.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="${lblCls}">Monthly Amount (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
+              <div><label class="${lblCls}">Due Day (1–31)</label><input id="edDueDay" type="number" min="1" max="31" required class="${inputCls}" value="${item.dueDay || 5}" /></div>
+            </div>
+          `;
+        } else if (type === 'investment') {
+          const item = state.investments.find(i => i.id === id);
+          if (!item) return;
+          editModalTitle.textContent = 'Edit Monthly Investment';
+          const types = ['Equity / Mutual Fund SIP', 'Index Fund / ETF', 'PPF / EPF / Retirement', 'Fixed Deposit / Debt', 'Gold / Commodity', 'Other'];
+          editModalFields.innerHTML = `
+            <div><label class="${lblCls}">Investment Name</label><input id="edName" type="text" required class="${inputCls}" value="${escapeHtml(item.name)}" /></div>
+            <div><label class="${lblCls}">Asset Class</label><select id="edType" class="${inputCls}">${types.map(t => `<option value="${t}" ${item.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="${lblCls}">Monthly Amount (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
+              <div><label class="${lblCls}">Est. Return (%/yr)</label><input id="edReturn" type="number" min="1" max="30" step="0.5" required class="${inputCls}" value="${item.returnRate}" /></div>
+            </div>
+          `;
+        } else if (type === 'reminder') {
+          const item = state.reminders.find(r => r.id === id);
+          if (!item) return;
+          editModalTitle.textContent = 'Edit Reminder';
+          const reps = ['none', 'monthly', 'weekly'];
+          editModalFields.innerHTML = `
+            <div><label class="${lblCls}">Title</label><input id="edTitle" type="text" required class="${inputCls}" value="${escapeHtml(item.title)}" /></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="${lblCls}">Due Date</label><input id="edDate" type="date" required class="${inputCls}" value="${item.date}" /></div>
+              <div><label class="${lblCls}">Repeat</label><select id="edRepeat" class="${inputCls}">${reps.map(rp => `<option value="${rp}" ${item.repeat === rp ? 'selected' : ''}>${rp === 'none' ? 'One-time' : rp.charAt(0).toUpperCase() + rp.slice(1)}</option>`).join('')}</select></div>
+            </div>
+            <div><label class="${lblCls}">Notes</label><input id="edNote" type="text" class="${inputCls}" value="${escapeHtml(item.note || '')}" /></div>
+          `;
+        }
+
+        editModal.classList.remove('hidden');
+        editModal.classList.add('flex');
+      }
+
+      document.getElementById('editModalForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!currentEdit) return;
+        const { type, id } = currentEdit;
+        if (type === 'daily') {
+          const item = state.dailyExpenses.find(d => d.id === id);
+          if (item) {
+            item.note = document.getElementById('edNote').value.trim();
+            item.amount = Number(document.getElementById('edAmount').value) || item.amount;
+            item.date = document.getElementById('edDate').value || item.date;
+            item.category = document.getElementById('edCat').value;
+          }
+        } else if (type === 'bill') {
+          const item = state.monthlyBills.find(b => b.id === id);
+          if (item) {
+            item.name = document.getElementById('edName').value.trim();
+            item.category = document.getElementById('edCat').value;
+            item.amount = Number(document.getElementById('edAmount').value) || item.amount;
+            item.dueDay = Math.min(31, Math.max(1, Number(document.getElementById('edDueDay').value) || 5));
+          }
+        } else if (type === 'investment') {
+          const item = state.investments.find(i => i.id === id);
+          if (item) {
+            item.name = document.getElementById('edName').value.trim();
+            item.type = document.getElementById('edType').value;
+            item.amount = Number(document.getElementById('edAmount').value) || item.amount;
+            item.returnRate = Number(document.getElementById('edReturn').value) || item.returnRate;
+            syncWeightedReturn();
+          }
+        } else if (type === 'reminder') {
+          const item = state.reminders.find(r => r.id === id);
+          if (item) {
+            item.title = document.getElementById('edTitle').value.trim();
+            item.date = document.getElementById('edDate').value || item.date;
+            item.repeat = document.getElementById('edRepeat').value;
+            item.note = document.getElementById('edNote').value.trim();
+          }
+        }
+        saveState();
+        closeEditModal();
+        renderAll();
+        showToast('Changes saved');
+      });
+
+      function renderAll() {
+        renderSummaryAndAdvisor();
+        renderCharts();
+        renderDailyTable();
+        renderMonthlyList();
+        renderInvestList();
+        renderReminders();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      // Firebase Cloud Sync Logic
+      const syncModal = document.getElementById('syncModal');
+      const syncDot = document.getElementById('syncDot');
+      const syncBtnLabel = document.getElementById('syncBtnLabel');
+      const fbConfigInput = document.getElementById('fbConfigInput');
+      const fbConfigStatus = document.getElementById('fbConfigStatus');
+
+      function updateSyncUI() {
+        if (window.location.protocol === 'file:') {
+          document.getElementById('fileProtocolWarn').classList.remove('hidden');
+        }
+        const signedOutEl = document.getElementById('syncSignedOutView');
+        const signedInEl = document.getElementById('syncSignedInView');
+        if (fbUser) {
+          signedOutEl.classList.add('hidden');
+          signedInEl.classList.remove('hidden');
+          document.getElementById('syncUserEmail').textContent = fbUser.email || fbUser.displayName || 'Signed-in user';
+          syncDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          syncBtnLabel.textContent = 'Synced';
+        } else {
+          signedOutEl.classList.remove('hidden');
+          signedInEl.classList.add('hidden');
+          syncDot.className = fbApp ? 'w-2 h-2 rounded-full bg-amber-400' : 'w-2 h-2 rounded-full bg-slate-400';
+          syncBtnLabel.textContent = fbApp ? 'Sign In' : 'Cloud Sync';
+        }
+      }
+
+      function parseFirebaseConfig(raw) {
+        let txt = String(raw || '').trim();
+        if (!txt) return null;
+        txt = txt.replace(/^(const|let|var)\s+\w+\s*=\s*/, '').replace(/;\s*$/, '');
+        try {
+          return JSON.parse(txt);
+        } catch (e) {
+          const jsonified = txt
+            .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+            .replace(/'/g, '"')
+            .replace(/,\s*}/g, '}');
+          return JSON.parse(jsonified);
+        }
+      }
+
+      function initFirebaseFromConfig(cfg) {
+        if (!cfg || !cfg.apiKey || !cfg.projectId || typeof firebase === 'undefined') return false;
+        try {
+          if (firebase.apps && firebase.apps.length > 0) {
+            fbApp = firebase.apps[0];
+          } else {
+            fbApp = firebase.initializeApp(cfg);
+          }
+          fbAuth = firebase.auth();
+          fbDb = firebase.firestore();
+          fbConfigStatus.textContent = 'Connected: ' + cfg.projectId;
+          fbConfigStatus.className = 'text-xs text-emerald-600 font-medium';
+
+          fbAuth.onAuthStateChanged((user) => {
+            fbUser = user || null;
+            if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+            if (fbUser) {
+              subscribeCloud();
+            }
+            updateSyncUI();
+          });
+          updateSyncUI();
+          return true;
+        } catch (err) {
+          fbConfigStatus.textContent = 'Config error: ' + err.message;
+          fbConfigStatus.className = 'text-xs text-rose-600';
+          return false;
+        }
+      }
+
+      function pushToCloud() {
+        if (!fbUser || !fbDb) return;
+        try {
+          fbDb.collection('users').doc(fbUser.uid).collection('fintrack').doc('main').set({
+            payload: JSON.stringify(state),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          }).then(() => {
+            document.getElementById('syncLastTime').textContent = 'Last synced: ' + new Date().toLocaleTimeString();
+          }).catch((err) => {
+            showToast('Sync error: ' + err.message);
+          });
+        } catch (e) {}
+      }
+
+      function subscribeCloud() {
+        if (!fbUser || !fbDb) return;
+        const ref = fbDb.collection('users').doc(fbUser.uid).collection('fintrack').doc('main');
+        fbUnsub = ref.onSnapshot((doc) => {
+          if (doc.exists && doc.data() && doc.data().payload) {
+            try {
+              const remote = JSON.parse(doc.data().payload);
+              if (remote && typeof remote === 'object') {
+                applyingRemote = true;
+                state = remote;
+                monthFilter.value = state.selectedDate || (state.selectedMonth ? state.selectedMonth + '-01' : todayStr);
+                document.getElementById('dailyDate').value = monthFilter.value;
+                incomeInput.value = state.income || 0;
+                emergencyFundInput.value = state.emergencyFund || 0;
+                horizonSlider.value = state.horizonYears || 10;
+                returnSlider.value = state.expectedReturn || 11;
+                inflationToggle.checked = Boolean(state.inflationAdjusted);
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+                renderAll();
+                applyingRemote = false;
+                document.getElementById('syncLastTime').textContent = 'Last synced: ' + new Date().toLocaleTimeString();
+              }
+            } catch (e) { applyingRemote = false; }
+          } else {
+            pushToCloud();
+          }
+        }, (err) => {
+          showToast('Cloud read error: ' + err.message);
+        });
+      }
+
+      document.getElementById('syncBtn').addEventListener('click', () => {
+        syncModal.classList.remove('hidden');
+        syncModal.classList.add('flex');
+        updateSyncUI();
+      });
+      document.getElementById('closeSyncModalBtn').addEventListener('click', () => {
+        syncModal.classList.add('hidden');
+        syncModal.classList.remove('flex');
+      });
+
+      document.getElementById('saveFbConfigBtn').addEventListener('click', () => {
+        try {
+          const cfg = parseFirebaseConfig(fbConfigInput.value);
+          if (!cfg || !cfg.apiKey || !cfg.projectId) {
+            showToast('Please paste a valid firebaseConfig with apiKey and projectId');
+            return;
+          }
+          try { localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(cfg)); } catch (e) {}
+          if (initFirebaseFromConfig(cfg)) {
+            showToast('Firebase connected! Now sign in below.');
+          }
+        } catch (e) {
+          showToast('Could not parse firebaseConfig JSON');
+        }
+      });
+
+      document.getElementById('fbEmailSignInBtn').addEventListener('click', () => {
+        if (!fbAuth) return showToast('Save your Firebase config first');
+        const email = document.getElementById('fbEmailInput').value.trim();
+        const pass = document.getElementById('fbPasswordInput').value;
+        if (!email || !pass) return showToast('Enter email and password');
+        fbAuth.signInWithEmailAndPassword(email, pass)
+          .then(() => showToast('Signed in & syncing'))
+          .catch((err) => showToast(err.message));
+      });
+
+      document.getElementById('fbEmailSignUpBtn').addEventListener('click', () => {
+        if (!fbAuth) return showToast('Save your Firebase config first');
+        const email = document.getElementById('fbEmailInput').value.trim();
+        const pass = document.getElementById('fbPasswordInput').value;
+        if (!email || pass.length < 6) return showToast('Enter email and password (6+ chars)');
+        fbAuth.createUserWithEmailAndPassword(email, pass)
+          .then(() => showToast('Account created & syncing'))
+          .catch((err) => showToast(err.message));
+      });
+
+      document.getElementById('fbGoogleSignInBtn').addEventListener('click', () => {
+        if (!fbAuth) return showToast('Save your Firebase config first');
+        const provider = new firebase.auth.GoogleAuthProvider();
+        fbAuth.signInWithPopup(provider)
+          .then(() => showToast('Signed in with Google'))
+          .catch((err) => showToast(err.message));
+      });
+
+      document.getElementById('fbSyncNowBtn').addEventListener('click', () => {
+        pushToCloud();
+        showToast('Synced to cloud');
+      });
+
+      document.getElementById('fbSignOutBtn').addEventListener('click', () => {
+        if (fbAuth) fbAuth.signOut().then(() => showToast('Signed out'));
+      });
+
+      try {
+        const savedCfg = localStorage.getItem(FB_CONFIG_KEY);
+        if (savedCfg) {
+          fbConfigInput.value = savedCfg;
+          initFirebaseFromConfig(JSON.parse(savedCfg));
+        }
+      } catch (e) {}
+      updateSyncUI();
+
+      window.addEventListener('load', renderAll);
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
