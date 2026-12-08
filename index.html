@@ -554,13 +554,31 @@
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="monthlyAmount" class="block text-xs font-medium text-slate-600 mb-1">Monthly Amount</label>
+              <label for="monthlyAmount" class="block text-xs font-medium text-slate-600 mb-1">Bill Amount</label>
               <input id="monthlyAmount" type="number" min="1" step="any" placeholder="0" required
                 class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
               <label for="monthlyDueDay" class="block text-xs font-medium text-slate-600 mb-1">Due Day (1–31)</label>
               <input id="monthlyDueDay" type="number" min="1" max="31" value="5" required
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="monthlyFreq" class="block text-xs font-medium text-slate-600 mb-1">Billing Cycle</label>
+              <select id="monthlyFreq"
+                class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="1">Every Month</option>
+                <option value="2">Every 2 Months (e.g. Electricity)</option>
+                <option value="3">Every 3 Months (Quarterly)</option>
+                <option value="6">Every 6 Months (Property/Water Tax)</option>
+                <option value="12">Every 12 Months (Yearly)</option>
+              </select>
+            </div>
+            <div>
+              <label for="monthlyStartMonth" class="block text-xs font-medium text-slate-600 mb-1">Start / Due Month</label>
+              <input id="monthlyStartMonth" type="month" required
                 class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
           </div>
@@ -616,6 +634,11 @@
               <option value="Other">Other</option>
             </select>
           </div>
+          <div id="investCustomTypeWrap" class="hidden">
+            <label for="investCustomType" class="block text-xs font-medium text-slate-600 mb-1">Specify Asset Class</label>
+            <input id="investCustomType" type="text" placeholder="e.g., Chit Fund, Crypto, Real Estate"
+              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label for="investAmount" class="block text-xs font-medium text-slate-600 mb-1">Monthly Amount</label>
@@ -623,8 +646,8 @@
                 class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
-              <label for="investReturn" class="block text-xs font-medium text-slate-600 mb-1">Est. Return (%/yr)</label>
-              <input id="investReturn" type="number" min="1" max="30" step="0.5" value="12" required
+              <label for="investReturn" class="block text-xs font-medium text-slate-600 mb-1">Est. Return % (optional)</label>
+              <input id="investReturn" type="number" min="0" max="50" step="0.5" placeholder="Optional"
                 class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
           </div>
@@ -1032,6 +1055,7 @@ service cloud.firestore {
       document.getElementById('quickDailyDate').value = state.selectedDate;
       document.getElementById('logMonthFilter').value = state.selectedMonth || defaultMonth;
       document.getElementById('logDateFilter').value = state.selectedDate || todayStr;
+      document.getElementById('monthlyStartMonth').value = state.selectedMonth || defaultMonth;
 
       monthFilter.addEventListener('change', () => {
         const picked = monthFilter.value || todayStr;
@@ -1041,6 +1065,7 @@ service cloud.firestore {
         document.getElementById('quickDailyDate').value = picked;
         document.getElementById('logMonthFilter').value = state.selectedMonth;
         document.getElementById('logDateFilter').value = picked;
+        document.getElementById('monthlyStartMonth').value = state.selectedMonth;
         saveState();
         renderAll();
       });
@@ -1150,23 +1175,34 @@ service cloud.firestore {
         const category = document.getElementById('monthlyCategory').value;
         const amount = Number(document.getElementById('monthlyAmount').value);
         const dueDay = Math.min(31, Math.max(1, Number(document.getElementById('monthlyDueDay').value) || 5));
+        const freqMonths = Number(document.getElementById('monthlyFreq').value) || 1;
+        const startMonth = document.getElementById('monthlyStartMonth').value || state.selectedMonth || defaultMonth;
         if (!name || !amount || amount <= 0) return;
 
-        state.monthlyBills.push({ id: uid('mb'), name, category, amount, dueDay, active: true, paidMonth: '' });
+        state.monthlyBills.push({ id: uid('mb'), name, category, amount, dueDay, freqMonths, startMonth, active: true, paidMonth: '' });
         saveState();
         document.getElementById('monthlyName').value = '';
         document.getElementById('monthlyAmount').value = '';
         renderAll();
-        showToast('Monthly bill added with due day ' + dueDay);
+        showToast('Bill added (' + freqLabel(freqMonths) + ')');
       });
 
       // Investments Form
+      document.getElementById('investType').addEventListener('change', () => {
+        const isOther = document.getElementById('investType').value === 'Other';
+        document.getElementById('investCustomTypeWrap').classList.toggle('hidden', !isOther);
+        document.getElementById('investCustomType').required = isOther;
+      });
+
       document.getElementById('investForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const name = document.getElementById('investName').value.trim();
-        const type = document.getElementById('investType').value;
+        const rawType = document.getElementById('investType').value;
+        const customType = document.getElementById('investCustomType').value.trim();
+        const type = rawType === 'Other' ? (customType || 'Other') : rawType;
         const amount = Number(document.getElementById('investAmount').value);
-        const returnRate = Number(document.getElementById('investReturn').value) || 10;
+        const rawRet = document.getElementById('investReturn').value.trim();
+        const returnRate = rawRet === '' ? null : Number(rawRet);
         if (!name || !amount || amount <= 0) return;
 
         state.investments.push({ id: uid('inv'), name, type, amount, returnRate, active: true });
@@ -1174,15 +1210,20 @@ service cloud.firestore {
         saveState();
         document.getElementById('investName').value = '';
         document.getElementById('investAmount').value = '';
+        document.getElementById('investReturn').value = '';
+        document.getElementById('investCustomType').value = '';
+        document.getElementById('investType').value = 'Equity / Mutual Fund SIP';
+        document.getElementById('investCustomTypeWrap').classList.add('hidden');
+        document.getElementById('investCustomType').required = false;
         renderAll();
         showToast('Monthly investment added');
       });
 
       function syncWeightedReturn() {
-        const activeInvs = state.investments.filter(i => i.active);
-        const total = activeInvs.reduce((s, i) => s + i.amount, 0);
+        const known = state.investments.filter(i => i.active && i.returnRate != null && i.returnRate !== '' && !Number.isNaN(Number(i.returnRate)));
+        const total = known.reduce((s, i) => s + i.amount, 0);
         if (total > 0) {
-          const weighted = activeInvs.reduce((s, i) => s + i.amount * i.returnRate, 0) / total;
+          const weighted = known.reduce((s, i) => s + i.amount * Number(i.returnRate), 0) / total;
           state.expectedReturn = Math.round(weighted * 2) / 2;
           returnSlider.value = Math.min(18, Math.max(4, state.expectedReturn));
         }
@@ -1249,19 +1290,51 @@ service cloud.firestore {
         showToast('Sample data restored');
       });
 
-      // Calculations
+      // Calculations & Billing Cycle Helpers
+      function freqLabel(freq) {
+        const f = Number(freq) || 1;
+        if (f === 2) return 'Every 2 months';
+        if (f === 3) return 'Every 3 months';
+        if (f === 6) return 'Every 6 months';
+        if (f === 12) return 'Yearly';
+        return 'Monthly';
+      }
+
+      function isBillDueInMonth(bill, ym) {
+        const f = Number(bill.freqMonths) || 1;
+        if (f <= 1) return true;
+        const [y, m] = (ym || defaultMonth).split('-').map(Number);
+        const [sy, sm] = (bill.startMonth || ym || defaultMonth).split('-').map(Number);
+        const diff = (y - sy) * 12 + (m - sm);
+        return ((diff % f) + f) % f === 0;
+      }
+
+      function getNextDueMonth(bill, ym) {
+        const f = Number(bill.freqMonths) || 1;
+        if (f <= 1) return ym;
+        const [y, m] = (ym || defaultMonth).split('-').map(Number);
+        for (let i = 1; i <= f; i++) {
+          const d = new Date(y, m - 1 + i, 1);
+          const candidate = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+          if (isBillDueInMonth(bill, candidate)) return candidate;
+        }
+        return ym;
+      }
+
       function getMetrics() {
         const monthDaily = state.dailyExpenses.filter(d => d.date && d.date.startsWith(state.selectedMonth));
         const dailyTotal = monthDaily.reduce((s, d) => s + Number(d.amount || 0), 0);
-        const activeBills = state.monthlyBills.filter(b => b.active);
+        const activeBills = state.monthlyBills.filter(b => b.active && isBillDueInMonth(b, state.selectedMonth));
         const monthlyTotal = activeBills.reduce((s, b) => s + Number(b.amount || 0), 0);
         const activeInvs = state.investments.filter(i => i.active);
         const investTotal = activeInvs.reduce((s, i) => s + Number(i.amount || 0), 0);
         const income = Number(state.income) || 0;
         const totalExpenses = monthlyTotal + dailyTotal;
         const surplus = income - totalExpenses - investTotal;
-        const weightedReturn = investTotal > 0
-          ? activeInvs.reduce((s, i) => s + i.amount * i.returnRate, 0) / investTotal
+        const knownInvs = activeInvs.filter(i => i.returnRate != null && i.returnRate !== '' && !Number.isNaN(Number(i.returnRate)));
+        const knownTotal = knownInvs.reduce((s, i) => s + Number(i.amount || 0), 0);
+        const weightedReturn = knownTotal > 0
+          ? knownInvs.reduce((s, i) => s + Number(i.amount || 0) * Number(i.returnRate), 0) / knownTotal
           : state.expectedReturn;
 
         const selectedDateItems = state.dailyExpenses.filter(d => d.date === todayStr);
@@ -1825,7 +1898,7 @@ service cloud.firestore {
       function renderMonthlyList() {
         const list = document.getElementById('monthlyList');
         const empty = document.getElementById('monthlyEmpty');
-        const total = state.monthlyBills.filter(b => b.active).reduce((s, b) => s + Number(b.amount || 0), 0);
+        const total = state.monthlyBills.filter(b => b.active && isBillDueInMonth(b, state.selectedMonth)).reduce((s, b) => s + Number(b.amount || 0), 0);
         document.getElementById('monthlyTotalBadge').textContent = `Total: ${fmt(total)}`;
 
         if (state.monthlyBills.length === 0) {
@@ -1835,19 +1908,24 @@ service cloud.firestore {
         }
         empty.classList.add('hidden');
         list.innerHTML = state.monthlyBills.map(b => {
-          const isPaid = b.paidMonth === state.selectedMonth || b.paid === true;
+          const dueNow = isBillDueInMonth(b, state.selectedMonth);
+          const isPaid = b.paidMonth === state.selectedMonth;
           const dueDay = b.dueDay || 5;
+          const freq = Number(b.freqMonths) || 1;
+          const nextDue = dueNow ? '' : getNextDueMonth(b, state.selectedMonth);
           return `
           <div class="py-3 flex flex-wrap items-center justify-between gap-3 ${b.active ? '' : 'opacity-50'}">
             <div>
-              <div class="font-semibold text-sm text-slate-900">${escapeHtml(b.name)}</div>
-              <div class="text-xs text-slate-500">${b.category} &bull; Due day ${dueDay} each month</div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-semibold text-sm text-slate-900">${escapeHtml(b.name)}</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-medium ${freq > 1 ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${freqLabel(freq)}</span>
+                ${!dueNow && b.active ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500">Next due: ${nextDue}</span>` : ''}
+              </div>
+              <div class="text-xs text-slate-500 mt-0.5">${b.category} &bull; Due day ${dueDay}</div>
             </div>
             <div class="flex items-center gap-2 sm:gap-2.5">
-              <span class="font-bold text-sm text-slate-900">${fmt(b.amount)}</span>
-              <button data-paid-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${isPaid ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-amber-200 bg-amber-50 text-amber-800'} font-medium">
-                ${isPaid ? 'Paid' : 'Mark Paid'}
-              </button>
+              <span class="font-bold text-sm ${dueNow ? 'text-slate-900' : 'text-slate-400'}">${fmt(b.amount)}</span>
+              ${dueNow ? `<button type="button" data-paid-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${isPaid ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-amber-200 bg-amber-50 text-amber-800'} font-medium">${isPaid ? 'Paid' : 'Mark Paid'}</button>` : ''}
               <button data-toggle-bill="${b.id}" class="text-xs px-2.5 py-1 rounded-lg border ${b.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600'} font-medium">
                 ${b.active ? 'Active' : 'Paused'}
               </button>
@@ -1893,10 +1971,12 @@ service cloud.firestore {
         const empty = document.getElementById('investEmpty');
         const active = state.investments.filter(i => i.active);
         const total = active.reduce((s, i) => s + Number(i.amount || 0), 0);
-        const wRet = total > 0 ? active.reduce((s, i) => s + i.amount * i.returnRate, 0) / total : 0;
+        const known = active.filter(i => i.returnRate != null && i.returnRate !== '' && !Number.isNaN(Number(i.returnRate)));
+        const knownTot = known.reduce((s, i) => s + Number(i.amount || 0), 0);
+        const wRet = knownTot > 0 ? known.reduce((s, i) => s + Number(i.amount || 0) * Number(i.returnRate), 0) / knownTot : null;
 
         document.getElementById('investTotalBadge').textContent = `Total: ${fmt(total)}/mo`;
-        document.getElementById('investAvgReturnBadge').textContent = `Weighted Return: ${wRet.toFixed(1)}%`;
+        document.getElementById('investAvgReturnBadge').textContent = wRet != null ? `Weighted Return: ${wRet.toFixed(1)}%` : 'Weighted Return: Not set';
 
         if (state.investments.length === 0) {
           list.innerHTML = '';
@@ -1908,7 +1988,7 @@ service cloud.firestore {
           <div class="py-3 flex flex-wrap items-center justify-between gap-3 ${i.active ? '' : 'opacity-50'}">
             <div>
               <div class="font-semibold text-sm text-slate-900">${escapeHtml(i.name)}</div>
-              <div class="text-xs text-slate-500">${i.type} &bull; Est. ${i.returnRate}% / yr</div>
+              <div class="text-xs text-slate-500">${escapeHtml(i.type)} &bull; ${i.returnRate != null && i.returnRate !== '' ? `Est. ${i.returnRate}% / yr` : 'Return not set'}</div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3">
               <span class="font-bold text-sm text-emerald-700">${fmt(i.amount)}/mo</span>
@@ -1971,7 +2051,7 @@ service cloud.firestore {
 
       function downloadIcs(title, dateStr, note, repeatRule) {
         const dt = dateStr.replace(/-/g, '');
-        const rrule = repeatRule === 'monthly' ? '\nRRULE:FREQ=MONTHLY' : (repeatRule === 'weekly' ? '\nRRULE:FREQ=WEEKLY' : '');
+        const rrule = repeatRule === 'monthly' ? '\nRRULE:FREQ=MONTHLY' : (repeatRule === 'weekly' ? '\nRRULE:FREQ=WEEKLY' : (String(repeatRule).startsWith('interval:') ? '\nRRULE:FREQ=MONTHLY;INTERVAL=' + String(repeatRule).split(':')[1] : ''));
         const ics = [
           'BEGIN:VCALENDAR',
           'VERSION:2.0',
@@ -2003,7 +2083,7 @@ service cloud.firestore {
       }
 
       function renderReminders() {
-        const activeBills = state.monthlyBills.filter(b => b.active);
+        const activeBills = state.monthlyBills.filter(b => b.active && isBillDueInMonth(b, state.selectedMonth));
         const billListEl = document.getElementById('billRemindersList');
         const billEmptyEl = document.getElementById('billRemindersEmpty');
         const customListEl = document.getElementById('customRemindersList');
@@ -2152,7 +2232,7 @@ service cloud.firestore {
           showToast('Bill payment status updated');
         } else if (icsId) {
           const item = state.monthlyBills.find(b => b.id === icsId);
-          if (item) downloadIcs('Pay ' + item.name, getBillDueDate(item, state.selectedMonth), `Amount: ${fmt(item.amount)}`, 'monthly');
+          if (item) downloadIcs('Pay ' + item.name, getBillDueDate(item, state.selectedMonth), `Amount: ${fmt(item.amount)} (${freqLabel(item.freqMonths)})`, 'interval:' + (Number(item.freqMonths) || 1));
         }
       });
 
@@ -2243,12 +2323,18 @@ service cloud.firestore {
           if (!item) return;
           editModalTitle.textContent = 'Edit Monthly Bill';
           const cats = ['Housing & Rent', 'Utilities & Internet', 'EMI & Loans', 'Insurance', 'Subscriptions', 'Other Fixed'];
+          const freqs = [[1, 'Every Month'], [2, 'Every 2 Months (Electricity)'], [3, 'Every 3 Months (Quarterly)'], [6, 'Every 6 Months (Property/Water Tax)'], [12, 'Yearly']];
+          const curFreq = Number(item.freqMonths) || 1;
           editModalFields.innerHTML = `
             <div><label class="${lblCls}">Bill Name</label><input id="edName" type="text" required class="${inputCls}" value="${escapeHtml(item.name)}" /></div>
             <div><label class="${lblCls}">Type</label><select id="edCat" class="${inputCls}">${cats.map(c => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="${lblCls}">Monthly Amount (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
+              <div><label class="${lblCls}">Bill Amount (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
               <div><label class="${lblCls}">Due Day (1–31)</label><input id="edDueDay" type="number" min="1" max="31" required class="${inputCls}" value="${item.dueDay || 5}" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="${lblCls}">Billing Cycle</label><select id="edFreq" class="${inputCls}">${freqs.map(([val, lbl]) => `<option value="${val}" ${curFreq === val ? 'selected' : ''}>${lbl}</option>`).join('')}</select></div>
+              <div><label class="${lblCls}">Start / Due Month</label><input id="edStartMonth" type="month" required class="${inputCls}" value="${item.startMonth || state.selectedMonth || defaultMonth}" /></div>
             </div>
           `;
         } else if (type === 'investment') {
@@ -2256,14 +2342,22 @@ service cloud.firestore {
           if (!item) return;
           editModalTitle.textContent = 'Edit Monthly Investment';
           const types = ['Equity / Mutual Fund SIP', 'Index Fund / ETF', 'PPF / EPF / Retirement', 'Fixed Deposit / Debt', 'Gold / Commodity', 'Other'];
+          const isCustomType = !types.slice(0, -1).includes(item.type);
+          const selectedOpt = isCustomType ? 'Other' : item.type;
+          const customVal = isCustomType && item.type !== 'Other' ? item.type : '';
           editModalFields.innerHTML = `
             <div><label class="${lblCls}">Investment Name</label><input id="edName" type="text" required class="${inputCls}" value="${escapeHtml(item.name)}" /></div>
-            <div><label class="${lblCls}">Asset Class</label><select id="edType" class="${inputCls}">${types.map(t => `<option value="${t}" ${item.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div><label class="${lblCls}">Asset Class</label><select id="edType" class="${inputCls}">${types.map(t => `<option value="${t}" ${selectedOpt === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div id="edCustomTypeWrap" class="${selectedOpt === 'Other' ? '' : 'hidden'}"><label class="${lblCls}">Specify Asset Class</label><input id="edCustomType" type="text" class="${inputCls}" value="${escapeHtml(customVal)}" placeholder="e.g., Chit Fund, Crypto, Real Estate" /></div>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="${lblCls}">Monthly Amount (₹)</label><input id="edAmount" type="number" min="1" step="any" required class="${inputCls}" value="${item.amount}" /></div>
-              <div><label class="${lblCls}">Est. Return (%/yr)</label><input id="edReturn" type="number" min="1" max="30" step="0.5" required class="${inputCls}" value="${item.returnRate}" /></div>
+              <div><label class="${lblCls}">Est. Return % (optional)</label><input id="edReturn" type="number" min="0" max="50" step="0.5" placeholder="Optional" class="${inputCls}" value="${item.returnRate != null ? item.returnRate : ''}" /></div>
             </div>
           `;
+          document.getElementById('edType').addEventListener('change', () => {
+            const show = document.getElementById('edType').value === 'Other';
+            document.getElementById('edCustomTypeWrap').classList.toggle('hidden', !show);
+          });
         } else if (type === 'reminder') {
           const item = state.reminders.find(r => r.id === id);
           if (!item) return;
@@ -2302,14 +2396,19 @@ service cloud.firestore {
             item.category = document.getElementById('edCat').value;
             item.amount = Number(document.getElementById('edAmount').value) || item.amount;
             item.dueDay = Math.min(31, Math.max(1, Number(document.getElementById('edDueDay').value) || 5));
+            item.freqMonths = Number(document.getElementById('edFreq').value) || 1;
+            item.startMonth = document.getElementById('edStartMonth').value || item.startMonth;
           }
         } else if (type === 'investment') {
           const item = state.investments.find(i => i.id === id);
           if (item) {
             item.name = document.getElementById('edName').value.trim();
-            item.type = document.getElementById('edType').value;
+            const rawEdType = document.getElementById('edType').value;
+            const edCustom = (document.getElementById('edCustomType') ? document.getElementById('edCustomType').value.trim() : '');
+            item.type = rawEdType === 'Other' ? (edCustom || 'Other') : rawEdType;
             item.amount = Number(document.getElementById('edAmount').value) || item.amount;
-            item.returnRate = Number(document.getElementById('edReturn').value) || item.returnRate;
+            const rawEdRet = document.getElementById('edReturn').value.trim();
+            item.returnRate = rawEdRet === '' ? null : Number(rawEdRet);
             syncWeightedReturn();
           }
         } else if (type === 'reminder') {
@@ -2519,11 +2618,19 @@ service cloud.firestore {
         if (fbAuth) fbAuth.signOut().then(() => showToast('Signed out'));
       });
 
+      const DEFAULT_FIREBASE_CONFIG = {
+        apiKey: "AIzaSyCwgAu0MjrJ0ucuf-BYidiRx2hpRQ3Gfjw",
+        authDomain: "fintrack-624b5.firebaseapp.com",
+        projectId: "fintrack-624b5",
+        storageBucket: "fintrack-624b5.firebasestorage.app"
+      };
+
       try {
         const savedCfg = localStorage.getItem(FB_CONFIG_KEY);
-        if (savedCfg) {
-          fbConfigInput.value = savedCfg;
-          initFirebaseFromConfig(JSON.parse(savedCfg));
+        const cfgToUse = savedCfg ? JSON.parse(savedCfg) : DEFAULT_FIREBASE_CONFIG;
+        if (cfgToUse && cfgToUse.apiKey && cfgToUse.projectId) {
+          fbConfigInput.value = JSON.stringify(cfgToUse);
+          initFirebaseFromConfig(cfgToUse);
         }
       } catch (e) {}
       updateSyncUI();
