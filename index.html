@@ -377,6 +377,28 @@
 
     <!-- TAB 2: DAILY EXPENSES -->
     <section id="tab-daily" class="tab-panel hidden space-y-6">
+      <!-- Import expenses from JSON export -->
+      <section class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="file-up" class="w-4 h-4 text-emerald-600"></i>
+              Import Expenses from JSON
+            </h2>
+            <p class="text-xs text-slate-500 mt-1">Upload your expense tracker export. New transactions will be added without replacing existing records.</p>
+          </div>
+          <span class="text-[11px] font-medium rounded-lg bg-slate-100 text-slate-600 px-2.5 py-1">JSON file</span>
+        </div>
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <input id="expenseJsonFile" type="file" accept=".json,application/json"
+            class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200" />
+          <button id="importExpensesBtn" type="button" disabled
+            class="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 transition">
+            Import new expenses
+          </button>
+        </div>
+        <p id="expenseImportStatus" role="status" aria-live="polite" class="text-xs text-slate-500">Choose a JSON export to preview the transactions before importing.</p>
+      </section>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- Add Daily Expense Form -->
         <form id="dailyForm" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4 h-fit">
@@ -1101,6 +1123,140 @@ service cloud.firestore {
         state.inflationAdjusted = inflationToggle.checked;
         saveState();
         renderProjection();
+      });
+
+
+      // JSON Expense Import
+      let pendingImportedExpenses = [];
+      const expenseJsonFile = document.getElementById('expenseJsonFile');
+      const importExpensesBtn = document.getElementById('importExpensesBtn');
+      const expenseImportStatus = document.getElementById('expenseImportStatus');
+
+      function normalizeImportText(value) {
+        return String(value == null ? '' : value).trim().toLowerCase().replace(/\s+/g, ' ');
+      }
+
+      function expenseImportKey(item) {
+        return [
+          item.date,
+          normalizeImportText(item.category),
+          normalizeImportText(item.note),
+          Number(item.amount).toFixed(2)
+        ].join('|');
+      }
+
+      function addExpenseCategoryOption(categoryName) {
+        if (!categoryName) return;
+        ['dailyCategory', 'dailyFilterCat'].forEach(id => {
+          const select = document.getElementById(id);
+          if (!Array.from(select.options).some(option => option.value === categoryName)) {
+            const option = document.createElement('option');
+            option.value = categoryName;
+            option.textContent = categoryName;
+            select.appendChild(option);
+          }
+        });
+      }
+
+      expenseJsonFile.addEventListener('change', async () => {
+        pendingImportedExpenses = [];
+        importExpensesBtn.disabled = true;
+        const file = expenseJsonFile.files && expenseJsonFile.files[0];
+        if (!file) {
+          expenseImportStatus.textContent = 'Choose a JSON export to preview the transactions before importing.';
+          return;
+        }
+
+        try {
+          const payload = JSON.parse(await file.text());
+          if (!payload || !payload.data || !Array.isArray(payload.data.expenses)) {
+            throw new Error('This file does not contain the expected data.expenses array.');
+          }
+
+          const imported = [];
+          const invalid = [];
+          payload.data.expenses.forEach((source, index) => {
+            const dateValue = String(source.date || '');
+            const parsedDate = new Date(dateValue);
+            const date = /^\d{4}-\d{2}-\d{2}/.test(dateValue) && !Number.isNaN(parsedDate.getTime())
+              ? dateValue.slice(0, 10) : '';
+            const title = String(source.title || '').trim();
+            const category = String(source.category && source.category.name || 'Other').trim() || 'Other';
+            const amount = Number(source.amount);
+            const description = String(source.description || '').trim();
+            const note = description && normalizeImportText(description) !== normalizeImportText(title)
+              ? title + ' — ' + description : title;
+
+            if (!date || !title || !Number.isFinite(amount) || amount <= 0) {
+              invalid.push(index + 1);
+              return;
+            }
+            imported.push({
+              id: uid('de'),
+              date,
+              category,
+              note,
+              amount,
+              importKey: expenseImportKey({ date, category, note, amount })
+            });
+          });
+
+          if (imported.length === 0) {
+            throw new Error('No valid expenses were found. Each expense needs a title, valid date and positive amount.');
+          }
+
+          const existingKeys = new Set(state.dailyExpenses.map(item =>
+            item.importKey || expenseImportKey(item)
+          ));
+          const unique = [];
+          const seen = new Set(existingKeys);
+          imported.forEach(item => {
+            if (!seen.has(item.importKey)) {
+              unique.push(item);
+              seen.add(item.importKey);
+            }
+          });
+          pendingImportedExpenses = unique;
+          const duplicateCount = imported.length - unique.length;
+          const invalidText = invalid.length ? ' ' + invalid.length + ' invalid row(s) will be skipped.' : '';
+          expenseImportStatus.textContent =
+            imported.length + ' valid expense(s) found: ' + unique.length +
+            ' new and ' + duplicateCount + ' duplicate(s).' + invalidText +
+            (unique.length ? ' Select Import new expenses to add them.' : ' Nothing new to import.');
+          importExpensesBtn.disabled = unique.length === 0;
+        } catch (error) {
+          pendingImportedExpenses = [];
+          expenseImportStatus.textContent = 'Import preview failed: ' + error.message;
+          importExpensesBtn.disabled = true;
+        }
+      });
+
+      importExpensesBtn.addEventListener('click', () => {
+        if (!pendingImportedExpenses.length) return;
+        const count = pendingImportedExpenses.length;
+        pendingImportedExpenses.forEach(item => addExpenseCategoryOption(item.category));
+        state.dailyExpenses = pendingImportedExpenses.concat(state.dailyExpenses);
+        state.dailyExpenses.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        const latestDate = state.dailyExpenses[0] && state.dailyExpenses[0].date;
+        if (latestDate) {
+          state.selectedDate = latestDate;
+          state.selectedMonth = latestDate.slice(0, 7);
+          monthFilter.value = latestDate;
+          document.getElementById('dailyDate').value = latestDate;
+          document.getElementById('quickDailyDate').value = latestDate;
+          document.getElementById('logMonthFilter').value = state.selectedMonth;
+          document.getElementById('logDateFilter').value = latestDate;
+        }
+        document.getElementById('dailyScopeFilter').value = 'ALL';
+        document.getElementById('logMonthFilter').classList.add('hidden');
+        document.getElementById('logDateFilter').classList.add('hidden');
+        saveState();
+        pendingImportedExpenses = [];
+        importExpensesBtn.disabled = true;
+        expenseJsonFile.value = '';
+        expenseImportStatus.textContent = count + ' expense(s) imported successfully. Upload another JSON file whenever you need to.';
+        renderAll();
+        showToast(count + ' expenses imported');
       });
 
       // Daily Expenses Form
